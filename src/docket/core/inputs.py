@@ -76,6 +76,41 @@ def requireWritableFile(path: str, name: str) -> Path:
     return resolved
 
 
+def requireInsideRoot(path: str, root: Path, name: str) -> Path:
+    """
+    Reject a destination that lands outside a directory, reading a relative one against that directory.
+
+    A person at a terminal may write wherever their shell lets them, so the CLI never applies this. An agent calling the server is a different matter: its working directory is wherever its client happened to start it, and a tool that writes files should not reach past the repository it was handed. Both the relative reading and the refusal exist for that caller.
+
+    The path is resolved before it is compared, so a `..` segment or a link pointing out of the directory is judged by where it actually lands rather than by how it is spelled.
+
+    Args:
+        path: The destination as the caller supplied it.
+        root: The directory the destination must stay inside.
+        name: What to name in the error message, for example `output path`.
+
+    Returns:
+        The destination as an absolute `Path` inside `root`.
+
+    Raises:
+        OutputPathError: The {name} '{path}' is outside the repository at {root}. Name a path inside it.
+    """
+
+    requireText(path, name)
+
+    # Read a relative path against the root rather than the working directory, which for a server is an accident of how it was launched.
+    candidate: Path = Path(path)
+    if not candidate.is_absolute():
+        candidate = root / candidate
+
+    # Judge the path by where it lands, so neither a `..` segment nor a link can step outside under a spelling that looks contained.
+    resolved: Path = candidate.resolve()
+    if not resolved.is_relative_to(root.resolve()):
+        raise OutputPathError(f"The {name} '{path}' is outside the repository at {root}. Name a path inside it.")
+
+    return resolved
+
+
 def writeFile(path: Path, text: str, name: str) -> Path:
     """
     Write text to a destination, translating whatever the filesystem refuses into a docket error.

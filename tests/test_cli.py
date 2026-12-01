@@ -1280,6 +1280,16 @@ def testDocsRoadmapScopesFromABareToken(inRepo: Path, capsys: pytest.CaptureFixt
     assert "CORE-1" not in out
 
 
+def testDocsRoadmapRefusesANegativeCeiling(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    A negative ceiling used to mean no ceiling at all, which is not what anyone typing one meant, so it is refused the way the configuration refuses one.
+    """
+
+    assert main(["docs", "roadmap", "--max-nodes", "-1"]) == EXIT_USAGE
+    assert "cannot be negative" in capsys.readouterr().err
+    assert not (inRepo / ROADMAP_FILENAME).exists()
+
+
 def testDocsRoadmapRefusesAnUnregisteredKey(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """
     Scoping to a key nobody registered would draw an empty diagram, which reads as an answer rather than the typo it is.

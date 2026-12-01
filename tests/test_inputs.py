@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from docket.core.errors import EmptyValueError, OutputPathError
-from docket.core.inputs import requireText, requireWritableFile, writeFile
+from docket.core.inputs import requireInsideRoot, requireText, requireWritableFile, writeFile
 
 # MARK: Tests
 
@@ -94,3 +94,61 @@ def testWriteFileTranslatesARefusal(tmp_path: Path) -> None:
 
     with pytest.raises(OutputPathError):
         writeFile(blocker / "graph.mmd", "graph TD\n", "--output path")
+
+
+def testInsideRootReadsARelativePathAgainstTheRoot(tmp_path: Path) -> None:
+    """
+    A relative destination means the same file wherever the process happens to be running.
+    """
+
+    assert requireInsideRoot("docs/plan.md", tmp_path, "output path") == (tmp_path / "docs" / "plan.md").resolve()
+
+
+def testInsideRootAcceptsAnAbsolutePathInsideTheRoot(tmp_path: Path) -> None:
+    """
+    The boundary is the directory rather than the spelling, so an absolute path inside it passes.
+    """
+
+    target: Path = tmp_path / "plan.md"
+
+    assert requireInsideRoot(str(target), tmp_path, "output path") == target.resolve()
+
+
+def testInsideRootAcceptsATraversalThatStaysInside(tmp_path: Path) -> None:
+    """
+    A `..` segment is judged by where it lands, so one that steps out and back in is no different from the direct path.
+    """
+
+    assert requireInsideRoot(f"../{tmp_path.name}/plan.md", tmp_path, "output path") == (tmp_path / "plan.md").resolve()
+
+
+@pytest.mark.parametrize("path", ["../escaped.md", "docs/../../escaped.md"])
+def testInsideRootRefusesATraversalOut(tmp_path: Path, path: str) -> None:
+    """
+    A `..` segment that lands outside the root is refused, however contained its spelling looks.
+
+    path: The destination under test.
+    """
+
+    with pytest.raises(OutputPathError) as raised:
+        requireInsideRoot(path, tmp_path / "repo", "output path")
+
+    assert "outside the repository" in str(raised.value)
+
+
+def testInsideRootRefusesAnAbsolutePathOutside(tmp_path: Path) -> None:
+    """
+    An absolute destination is held to the same boundary as a relative one.
+    """
+
+    with pytest.raises(OutputPathError):
+        requireInsideRoot(str(tmp_path / "escaped.md"), tmp_path / "repo", "output path")
+
+
+def testInsideRootRefusesAnEmptyPath(tmp_path: Path) -> None:
+    """
+    An empty path would resolve to the root itself, which is a directory and never a document.
+    """
+
+    with pytest.raises(EmptyValueError):
+        requireInsideRoot("", tmp_path, "output path")

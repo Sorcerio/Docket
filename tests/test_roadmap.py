@@ -8,7 +8,8 @@ Cover the rendered document's shape, its scoped heading, its legend, and what th
 
 import pytest
 
-from docket.core.roadmap import ROADMAP_TEMPLATE, Roadmap, buildRoadmap
+from docket.core.errors import InvalidArgumentError
+from docket.core.roadmap import ROADMAP_TEMPLATE, Roadmap, buildRoadmap, nodeCeiling
 from docket.core.store import Store
 from docket.core.templating import readDocument
 from docket.core.ticket import STATUSES, Ticket
@@ -175,3 +176,33 @@ def testTemplateHoldsNoEmDash() -> None:
     """
 
     assert "—" not in readDocument(ROADMAP_TEMPLATE)
+
+
+def testCeilingDefaultsToTheConfiguredOne(store: Store) -> None:
+    """
+    With no override the configuration decides, which is what lets a repository set its ceiling once.
+    """
+
+    assert nodeCeiling(store.config) == store.config.maxRoadmapNodes
+
+
+@pytest.mark.parametrize("override", [0, 1, 500])
+def testCeilingOverrideWins(store: Store, override: int) -> None:
+    """
+    An override replaces the configured ceiling for one run, including zero, which means no ceiling.
+
+    override: The ceiling under test.
+    """
+
+    assert nodeCeiling(store.config, override) == override
+
+
+def testNegativeCeilingIsRefused(store: Store) -> None:
+    """
+    A negative ceiling would quietly mean no ceiling, so it is refused the way the configuration refuses one.
+    """
+
+    with pytest.raises(InvalidArgumentError) as raised:
+        nodeCeiling(store.config, -1)
+
+    assert "cannot be negative" in str(raised.value)

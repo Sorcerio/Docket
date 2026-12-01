@@ -22,7 +22,7 @@ from docket.core.deploy import DeployReport, deploy, upgrade
 from docket.core.handoff import HANDOFF_FILENAME, renderHandoff
 from docket.core.graph import ResolvedGraph, dependencyContext, readyTickets, requireKnownScope, resolveGraph, scopeGraph, ticketReadiness
 from docket.core.mermaid import renderGraph
-from docket.core.roadmap import ROADMAP_FILENAME, Roadmap, buildRoadmap
+from docket.core.roadmap import ROADMAP_FILENAME, Roadmap, buildRoadmap, nodeCeiling
 from docket.core.store import Store, TicketResult, TicketSet
 from docket.core.templating import documentPath, writeDocument
 from docket.core.ticket import STATUSES, Ticket
@@ -525,7 +525,7 @@ def commandRoadmap(args: argparse.Namespace, store: Store, output: Output) -> in
     requireKnownScope(store.config, ticketId, key, status)
 
     # The flag overrides the configured ceiling for one run, which is what lets a repository render a bigger diagram once without editing its configuration.
-    maxNodes: int = store.config.maxRoadmapNodes if args.maxNodes is None else args.maxNodes
+    maxNodes: int = nodeCeiling(store.config, args.maxNodes)
 
     roadmap: Roadmap = buildRoadmap(store, ticketId=ticketId, key=key, status=status, maxNodes=maxNodes)
 
