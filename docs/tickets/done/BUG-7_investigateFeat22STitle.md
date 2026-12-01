@@ -1,7 +1,7 @@
 ---
 id: BUG-7
 title: Investigate FEAT-22's Title
-status: todo
+status: done
 priority: 2
 requires: []
 metadata: {}
