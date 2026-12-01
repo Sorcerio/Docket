@@ -137,7 +137,7 @@ Every short flag has a long form (`-k/--key`, `-p/--priority`, `-m/--priority-ma
 
 ## MCP
 
-`docket-mcp` is a stdio server. Eleven tools, each returning JSON as text.
+`docket-mcp` is a stdio server. Thirteen tools, each returning JSON as text.
 
 | Tool | Purpose |
 |---|---|
@@ -148,15 +148,19 @@ Every short flag has a long form (`-k/--key`, `-p/--priority`, `-m/--priority-ma
 | `update_ticket(id, title?, priority?, requires?, requires_add?, requires_remove?)` | Those three fields only. |
 | `set_status(id, status)` | Writes frontmatter and moves the file together. |
 | `graph(id?, key?, status?)` | Mermaid source. |
+| `docs_roadmap(id?, key?, status?, max_nodes?, output?, return_document?)` | Writes `roadmap.md`, same as `docket docs roadmap`. |
+| `docs_handoff(output?, return_document?)` | Writes `handoff.md`, same as `docket docs handoff`. |
 | `list_keys()` | The registered keys. |
 | `add_key(key, description, rationale)` | After the agent has asked the user. |
 | `validate()` | Structured findings. |
 | `set_metadata(id, key, value?)` | One entry at a time, leaving every other key alone. |
 
+The two `docs_` tools follow the CLI's rule: `return_document` alone returns the text and writes nothing, like `-p`, and with `output` it does both. Unlike the CLI, `output` is read against the repository root and must stay inside the repository, since a server's working directory is wherever its client started it. Agents are told to regenerate a `roadmap.md` the repository already keeps after changing tickets, and never to create one unasked.
+
 ## Writing Tickets Elsewhere
 
 ```bash
-docket docs handoff > brief.md
+docket docs handoff -p > brief.md
 ```
 
 Prints a brief written for a chat system that has no access to your repository. Paste it in, describe the project, and it writes ticket files by hand.
