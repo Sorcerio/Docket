@@ -15,7 +15,7 @@ from docket.core.config import Config
 from docket.core.errors import ConflictingArgumentsError, InvalidPriorityError, TicketNotFoundError, TicketParseError
 from docket.core.ids import buildFilename, nextId, parseId, requireValidKey
 from docket.core.inputs import requireText
-from docket.core.ticket import STATUS_DONE, STATUSES, Ticket, buildBody, parseTicket, requireKnownStatus, serializeTicket
+from docket.core.ticket import STATUSES, Ticket, buildBody, isClosedStatus, parseTicket, requireKnownStatus, serializeTicket
 from docket.core.titles import toTitleCase
 
 # MARK: Constants
@@ -208,7 +208,7 @@ class Store:
         """
         Resolve the directory a status belongs in.
 
-        `done` is the only status that moves a file, so everything else shares the todo directory. That rule is what keeps the vocabulary fixed rather than configurable.
+        The closed statuses are the only ones that move a file, so everything else shares the todo directory. That rule is what keeps the vocabulary fixed rather than configurable.
 
         Args:
             status: The status to resolve.
@@ -217,7 +217,7 @@ class Store:
             The absolute directory path.
         """
 
-        return self.config.donePath if status == STATUS_DONE else self.config.todoPath
+        return self.config.donePath if isClosedStatus(status) else self.config.todoPath
 
     def pathFor(self, ticket: Ticket) -> Path:
         """

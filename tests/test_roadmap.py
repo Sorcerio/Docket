@@ -128,7 +128,7 @@ def testCeilingDropsFinishedWorkAndIsReported(store: Store) -> None:
     # Finish the dependency, leaving one open ticket and one completed one.
     finished: Ticket = store.setStatus("CORE-1", "done")
 
-    assert finished.isDone
+    assert finished.isClosed
 
     roadmap: Roadmap = buildRoadmap(store, maxNodes=1)
 

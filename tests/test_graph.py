@@ -12,7 +12,7 @@ import pytest
 
 from docket.core.graph import CulledGraph, Edge, Readiness, ResolvedGraph, cullGraph, dependencyContext, findCycles, readyTickets, resolveGraph, scopeGraph, subgraphForId, subgraphForKey, subgraphForStatus, ticketReadiness
 from docket.core.store import TicketSet
-from docket.core.ticket import Ticket
+from docket.core.ticket import CLOSED_STATUSES, Ticket
 
 # MARK: Functions
 
@@ -255,12 +255,13 @@ def testATicketWithNoDependenciesIsReady() -> None:
     assert ticketReadiness(buildSet(("CORE-1", [])), "CORE-1") == Readiness(id="CORE-1", isReady=True, blockedBy=())
 
 
-def testEveryDependencyDoneMakesATicketReady() -> None:
+@pytest.mark.parametrize("status", sorted(CLOSED_STATUSES))
+def testEveryDependencyClosedMakesATicketReady(status: str) -> None:
     """
-    Ready is the whole question the check exists to answer, and this is the shape of a yes.
+    Ready is the whole question the check exists to answer, and this is the shape of a yes. A dependency closed as `wont_do` satisfies it exactly as a `done` one does.
     """
 
-    ticketSet: TicketSet = buildStatusSet(("CORE-9", "done", []), ("GEN-3", "done", []), ("CORE-14", "todo", ["CORE-9", "GEN-3"]))
+    ticketSet: TicketSet = buildStatusSet(("CORE-9", status, []), ("GEN-3", "done", []), ("CORE-14", "todo", ["CORE-9", "GEN-3"]))
 
     assert ticketReadiness(ticketSet, "CORE-14").isReady
 
@@ -297,12 +298,13 @@ def testAWipTicketCanStillBeReady() -> None:
     assert ticketReadiness(buildStatusSet(("CORE-1", "wip", [])), "CORE-1").isReady
 
 
-def testADoneTicketIsNeverReady() -> None:
+@pytest.mark.parametrize("status", sorted(CLOSED_STATUSES))
+def testAClosedTicketIsNeverReady(status: str) -> None:
     """
     There is no work left to be ready for, and an empty blocker list is what tells the two apart from being unblocked.
     """
 
-    readiness: Readiness = ticketReadiness(buildStatusSet(("CORE-9", "done", []), ("CORE-14", "done", ["CORE-9"])), "CORE-14")
+    readiness: Readiness = ticketReadiness(buildStatusSet(("CORE-9", "todo", []), ("CORE-14", status, ["CORE-9"])), "CORE-14")
 
     assert not readiness.isReady
     assert readiness.blockedBy == ()
@@ -524,6 +526,19 @@ def testCullingDropsFinishedWorkNothingOpenReaches() -> None:
 
     assert sorted(culled.graph.nodes) == ["CORE-1", "CORE-2"]
     assert culled.dropped == 2
+
+
+def testCullingTreatsWontDoAsFinishedWork() -> None:
+    """
+    A ticket closed as `wont_do` is history just as a `done` one is, so it is given up before any open work.
+    """
+
+    graph: ResolvedGraph = resolveGraph(buildStatusSet(("CORE-1", "wont_do", []), ("CORE-2", "todo", []), ("GEN-1", "todo", [])))
+
+    culled: CulledGraph = cullGraph(graph, 2)
+
+    assert sorted(culled.graph.nodes) == ["CORE-2", "GEN-1"]
+    assert culled.dropped == 1
 
 
 def testCullingNeverDropsOpenWork() -> None:

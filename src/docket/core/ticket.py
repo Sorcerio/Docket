@@ -18,11 +18,15 @@ from docket.core.ids import keyOf
 
 # MARK: Constants
 
-# The status vocabulary is fixed in the tool, not configurable, because only a fixed set can carry the rule that exactly one status moves the file.
+# The status vocabulary is fixed in the tool, not configurable, because only a fixed set can carry the rule of which statuses close a ticket and move its file.
 STATUS_TODO: str = "todo"
 STATUS_WIP: str = "wip"
 STATUS_DONE: str = "done"
-STATUSES: tuple[str, ...] = (STATUS_TODO, STATUS_WIP, STATUS_DONE)
+STATUS_WONT_DO: str = "wont_do"
+STATUSES: tuple[str, ...] = (STATUS_TODO, STATUS_WIP, STATUS_DONE, STATUS_WONT_DO)
+
+# The statuses that close a ticket. A closed ticket lives in the done directory, is never ready, and satisfies every ticket that requires it, whether its work was completed or deliberately dropped.
+CLOSED_STATUSES: frozenset[str] = frozenset((STATUS_DONE, STATUS_WONT_DO))
 
 # The line that opens and closes a frontmatter block.
 FRONTMATTER_DELIMITER: str = "---"
@@ -89,12 +93,12 @@ class Ticket:
         return keyOf(self.id)
 
     @property
-    def isDone(self) -> bool:
+    def isClosed(self) -> bool:
         """
-        Whether the ticket's status is the one that moves the file.
+        Whether the ticket's status is one of the closed statuses, which move the file and satisfy dependents.
         """
 
-        return self.status == STATUS_DONE
+        return isClosedStatus(self.status)
 
     @property
     def trimmedBody(self) -> str:
@@ -168,6 +172,22 @@ def _representFlowList(dumper: yaml.SafeDumper, data: FlowList) -> yaml.Node:
 
 
 TicketDumper.add_representer(FlowList, _representFlowList)
+
+
+def isClosedStatus(status: str) -> bool:
+    """
+    Report whether a status closes a ticket.
+
+    This takes the bare status rather than a ticket, so a graph node carrying only its status is judged by the same rule as a loaded ticket.
+
+    Args:
+        status: The status to judge.
+
+    Returns:
+        `True` when the status is one of `CLOSED_STATUSES`.
+    """
+
+    return status in CLOSED_STATUSES
 
 
 def requireKnownStatus(status: str) -> str:
