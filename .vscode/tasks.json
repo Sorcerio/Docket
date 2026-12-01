@@ -6,7 +6,7 @@
         {
             "label": "Build Roadmap and Diagram",
             "type": "shell",
-            "command": "docket graph todo -o .\\graph.mmd; docket docs roadmap todo",
+            "command": "docket graph todo -m -o .\\graph.mmd; docket docs roadmap todo",
             "problemMatcher": []
         },
         {

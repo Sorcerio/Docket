@@ -6,8 +6,10 @@ Drive `main` against a real repository on disk, covering dispatch, exit codes, a
 
 # MARK: Imports
 
+import io
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Iterator, Optional
 
@@ -35,6 +37,7 @@ from docket.cli import (
     rewriteIdFirst,
     tryDiscoverConfig,
 )
+from docket.cli.output import drawDiagram, useUtf8Streams
 from docket.core.config import Config, loadConfig
 from docket.core.errors import ConflictingArgumentsError, InvalidArgumentError, InvalidIdError
 from docket.core.handoff import HANDOFF_FILENAME
@@ -64,6 +67,20 @@ def inRepo(repoDir: Path) -> Iterator[Path]:
 
 
 # MARK: Functions
+
+
+def _maxLineWidth(text: str) -> int:
+    """
+    Measure the widest line of a drawing.
+
+    Args:
+        text: The drawing's plain text.
+
+    Returns:
+        The length of its longest line.
+    """
+
+    return max(len(line) for line in text.split("\n"))
 
 
 def testNoCommandPrintsHelpAndReportsUsage(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -621,7 +638,7 @@ def testGraphWritesToANestedOutPath(inRepo: Path, capsys: pytest.CaptureFixture[
 
     target: Path = inRepo / "build" / "graphs" / "docket.mmd"
 
-    assert main(["graph", "--output", str(target)]) == EXIT_OK
+    assert main(["graph", "-m", "--output", str(target)]) == EXIT_OK
     assert "graph TD" in target.read_text(encoding="utf-8")
 
 
@@ -1331,7 +1348,7 @@ def testGraphWritesBareMermaidToStdout(inRepo: Path, capsys: pytest.CaptureFixtu
     main(["new", "CORE", "App Shell"])
     capsys.readouterr()
 
-    assert main(["graph"]) == EXIT_OK
+    assert main(["graph", "-m"]) == EXIT_OK
 
     out: str = capsys.readouterr().out
 
@@ -1348,7 +1365,7 @@ def testGraphIsNotWrappedForALongTitle(inRepo: Path, capsys: pytest.CaptureFixtu
     main(["new", "CORE", "A" * 200])
     capsys.readouterr()
 
-    main(["graph"])
+    main(["graph", "-m"])
 
     assert "A" * 200 in capsys.readouterr().out
 
@@ -1363,8 +1380,102 @@ def testGraphWritesToAFile(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> 
 
     target: Path = inRepo / "out" / "graph.mmd"
 
-    assert main(["graph", "--output", str(target)]) == EXIT_OK
+    assert main(["graph", "-m", "--output", str(target)]) == EXIT_OK
     assert target.read_text(encoding="utf-8").startswith("graph TD\n")
+
+
+def testGraphDrawsByDefault(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    A bare `graph` is for a person reading the terminal, so it draws the diagram rather than printing the source behind it.
+    """
+
+    main(["new", "CORE", "App Shell"])
+    main(["new", "GEN", "Battlescape", "--requires", "CORE-1"])
+    capsys.readouterr()
+
+    assert main(["graph"]) == EXIT_OK
+
+    out: str = capsys.readouterr().out
+
+    # The ids a reader scans for are drawn inside boxes, and nothing of the source survives.
+    assert "CORE-1" in out
+    assert "GEN-1" in out
+    assert "┌" in out
+    assert "graph TD" not in out
+    assert "-->" not in out
+
+    # A capture is not a terminal, so the colors are dropped on the way out.
+    assert "\x1b" not in out
+
+
+def testGraphWritesThePlainDrawingToAFile(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    `-o` writes whichever form was chosen, and a file only ever receives a drawing's plain form.
+    """
+
+    main(["new", "CORE", "App Shell"])
+    capsys.readouterr()
+
+    target: Path = inRepo / "out" / "graph.txt"
+
+    assert main(["graph", "--output", str(target)]) == EXIT_OK
+
+    written: str = target.read_text(encoding="utf-8")
+
+    assert "CORE-1" in written
+    assert "graph TD" not in written
+    assert "\x1b" not in written
+
+    # The blank lines termaid frames a drawing with are trimmed, leaving the single trailing newline every file carries.
+    assert not written.startswith("\n")
+    assert written.endswith("\n") and not written.endswith("\n\n")
+
+    # Nothing but the confirmation reaches stdout, exactly as for the source.
+    assert "Wrote" in capsys.readouterr().out
+
+
+def testGraphDrawsAnEmptyScopeAsNoTickets(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    An empty drawing is a blank line, which would read as a failure rather than as the true answer an empty scope is.
+    """
+
+    main(["new", "CORE", "App Shell"])
+    capsys.readouterr()
+
+    assert main(["graph", "done"]) == EXIT_OK
+    assert "No tickets." in capsys.readouterr().out
+
+
+def testDrawDiagramFitsAWidthWhenAsked(inRepo: Path) -> None:
+    """
+    A drawing headed for a terminal is narrowed toward its width, while one with no width to fit keeps its natural layout.
+    """
+
+    source: str = 'graph TD\n  A["Alpha Ticket"] --> C["Gamma"]\n  B["Beta Ticket"] --> C\n  D["Delta Ticket"] --> C\n'
+
+    natural: int = _maxLineWidth(drawDiagram(source).plain)
+    fitted: int = _maxLineWidth(drawDiagram(source, natural - 10).plain)
+
+    assert fitted <= natural - 10
+
+
+def testUseUtf8StreamsReconfiguresAnotherEncoding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Windows opens a pipe in the locale's codepage, which cannot encode a drawing's box characters.
+    """
+
+    codepage: io.TextIOWrapper = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", codepage)
+
+    useUtf8Streams()
+
+    assert sys.stdout is codepage
+    assert codepage.encoding == "utf-8"
+
+    # What it can now write is exactly what the drawing needs.
+    codepage.write("┌─┐")
+    codepage.flush()
+    assert codepage.buffer.getvalue().decode("utf-8") == "┌─┐"
 
 
 def testGraphScopeFlagsAreMutuallyExclusive(inRepo: Path) -> None:
@@ -1392,10 +1503,10 @@ def testGraphScopesFromABareToken(inRepo: Path, capsys: pytest.CaptureFixture[st
     main(["new", "GEN", "Battlescape", "--requires", "CORE-1"])
     capsys.readouterr()
 
-    assert main(["graph", "GEN"]) == EXIT_OK
+    assert main(["graph", "-m", "GEN"]) == EXIT_OK
     assert "external" in capsys.readouterr().out
 
-    assert main(["graph", "CORE-1"]) == EXIT_OK
+    assert main(["graph", "-m", "CORE-1"]) == EXIT_OK
     assert "CORE_1" in capsys.readouterr().out
 
 
@@ -1409,7 +1520,7 @@ def testGraphScopesToAStatus(inRepo: Path, capsys: pytest.CaptureFixture[str]) -
     main(["CORE-1", "done"])
     capsys.readouterr()
 
-    assert main(["graph", "todo"]) == EXIT_OK
+    assert main(["graph", "-m", "todo"]) == EXIT_OK
 
     output: str = capsys.readouterr().out
     assert "GEN_1" in output
@@ -1427,7 +1538,7 @@ def testGraphScopedToAStatusDropsAnEdgeLeavingIt(inRepo: Path, capsys: pytest.Ca
     main(["CORE-1", "done"])
     capsys.readouterr()
 
-    assert main(["graph", "--status", "todo"]) == EXIT_OK
+    assert main(["graph", "-m", "--status", "todo"]) == EXIT_OK
 
     output: str = capsys.readouterr().out
 
@@ -1447,7 +1558,7 @@ def testGraphScopedToAnEmptyStatusIsAnAnswer(inRepo: Path, capsys: pytest.Captur
     main(["new", "CORE", "App Shell"])
     capsys.readouterr()
 
-    assert main(["graph", "done"]) == EXIT_OK
+    assert main(["graph", "-m", "done"]) == EXIT_OK
     assert capsys.readouterr().out.startswith("graph TD\n")
 
 
@@ -1492,7 +1603,7 @@ def testGraphScopedToAKeyMarksNeighbors(inRepo: Path, capsys: pytest.CaptureFixt
     main(["new", "GEN", "Battlescape", "--requires", "CORE-1"])
     capsys.readouterr()
 
-    main(["graph", "--key", "GEN"])
+    main(["graph", "-m", "--key", "GEN"])
 
     assert "external" in capsys.readouterr().out
 
@@ -1754,7 +1865,7 @@ def testShorthandFlagsDriveListAndGraph(inRepo: Path, capsys: pytest.CaptureFixt
 
     target: Path = inRepo / "out" / "graph.mmd"
 
-    assert main(["graph", "-k", "CORE", "-o", str(target)]) == EXIT_OK
+    assert main(["graph", "-m", "-k", "CORE", "-o", str(target)]) == EXIT_OK
     assert target.read_text(encoding="utf-8").startswith("graph TD\n")
 
 

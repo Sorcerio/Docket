@@ -10,13 +10,13 @@ No rules live here either. A handler decides what to say, never what is true.
 
 import argparse
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 from rich.table import Table
 from rich.text import Text
 
 from docket.cli.grammar import ACCESSORS, EXIT_INVALID, EXIT_OK, EXIT_USAGE, OUTPUT_ARGUMENT, parseEditIdList, parseIdList, resolveGraphScope, resolveListFilters
-from docket.cli.output import STATUS_STYLES, Output, buildContextTable, buildTicketBody, buildTicketPanel, plainTicket, relativeToRoot
+from docket.cli.output import STATUS_STYLES, Output, buildContextTable, buildTicketBody, buildTicketPanel, drawDiagram, plainDocument, plainTicket, relativeToRoot
 from docket.core.config import Config, discoverConfig
 from docket.core.deploy import DeployReport, deploy, upgrade
 from docket.core.handoff import HANDOFF_FILENAME, renderHandoff
@@ -328,7 +328,7 @@ def commandMeta(args: argparse.Namespace, store: Store, output: Output) -> int:
 
 def commandGraph(args: argparse.Namespace, store: Store, output: Output) -> int:
     """
-    Render the dependency graph as mermaid source.
+    Draw the dependency graph in the terminal, or render it as mermaid source.
 
     Args:
         args: The parsed arguments.
@@ -347,7 +347,18 @@ def commandGraph(args: argparse.Namespace, store: Store, output: Output) -> int:
 
     source: str = renderGraph(graph)
 
-    return emitDocument(source, args.output, OUTPUT_ARGUMENT, output)
+    if args.mermaid:
+        return emitDocument(source, args.output, OUTPUT_ARGUMENT, output)
+
+    # An empty drawing is a blank line, which reads as a failure rather than as the true answer an empty scope is.
+    if not graph.nodes and args.output is None:
+        output.print("[dim]No tickets.[/dim]")
+        return EXIT_OK
+
+    # Only a drawing headed for the terminal is fitted to it, since a file has no width to fit and keeps the layout whole.
+    drawing: Text = drawDiagram(source, output.terminalWidth if args.output is None else None)
+
+    return emitDocument(drawing, args.output, OUTPUT_ARGUMENT, output)
 
 
 def commandKey(args: argparse.Namespace, store: Store, output: Output) -> int:
@@ -460,16 +471,18 @@ def documentPath(config: Optional[Config], filename: str) -> Path:
     return (config.repoRoot if config is not None else Path.cwd()) / filename
 
 
-def emitDocument(text: str, destination: Optional[str], name: str, output: Output, defaultPath: Optional[Path] = None, toPrint: bool = False, note: str = "") -> int:
+def emitDocument(text: Union[str, Text], destination: Optional[str], name: str, output: Output, defaultPath: Optional[Path] = None, toPrint: bool = False, note: str = "") -> int:
     """
     Send rendered text to the file it belongs in, to stdout, or to both.
 
-    Every command that renders text leaves through here rather than each growing its own copy of the rule. What differs between them is only whether they have a file to fall back on: a document does and so writes one unasked, while `graph` does not and so stays a pipe.
+    Every command that renders text leaves through here rather than each growing its own copy of the rule. What differs between them is only whether they have a file to fall back on: a document does and so writes one unasked, while `graph` does not and so stays on stdout.
 
     A named destination always wins. Without one, the prescribed path is written unless printing was asked for instead, and asking for both does both.
 
+    Plain text goes to stdout bare, for a pipe. A drawing goes out with its styling for a terminal, and a file only ever receives its plain form.
+
     Args:
-        text: The rendered text to emit.
+        text: The rendered text to emit, or a drawing from `drawDiagram`.
         destination: The path the caller named, or `None` when none was named.
         name: What to name the destination in an error message, for example `--output path`.
         output: Where to write.
@@ -489,12 +502,16 @@ def emitDocument(text: str, destination: Optional[str], name: str, output: Outpu
 
     if chosen is not None:
         # Check the destination before the filesystem is touched, and translate whatever it still refuses, so no write failure reaches the user as a traceback.
-        outPath: Path = writeFile(requireWritableFile(chosen, name), text, name)
+        outPath: Path = writeFile(requireWritableFile(chosen, name), plainDocument(text), name)
         output.print(f"Wrote {outPath}{note}")
 
-    # Straight to stdout with no styling, so a redirect captures exactly what was rendered and nothing else. With nothing written this is the whole of the command's output.
+    # With nothing written this is the whole of the command's output.
     if toPrint or chosen is None:
-        output.raw(text)
+        if isinstance(text, Text):
+            output.diagram(text)
+        else:
+            # Straight to stdout with no styling, so a redirect captures exactly what was rendered and nothing else.
+            output.raw(text)
 
     return EXIT_OK
 

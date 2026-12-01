@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -1079,8 +1079,8 @@ name = "secretstorage"
 version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cryptography", marker = "sys_platform != 'win32'" },
-    { name = "jeepney", marker = "sys_platform != 'win32'" },
+    { name = "cryptography" },
+    { name = "jeepney" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1c/03/e834bcd866f2f8a49a85eaff47340affa3bfa391ee9912a952a1faa68c7b/secretstorage-3.5.0.tar.gz", hash = "sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be", size = 19884, upload-time = "2025-11-23T19:02:53.191Z" }
 wheels = [
@@ -1114,6 +1114,15 @@ wheels = [
 ]
 
 [[package]]
+name = "termaid"
+version = "0.14.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1d/8e/f8265c9229f5b1fd80e0b8af1fa09495c822048d434bbf011276686fabf9/termaid-0.14.1.tar.gz", hash = "sha256:7cfe898cea57ba647a1ac172207620a6c80ab0d5ca2418e2b7c97f0c31c68814", size = 362575, upload-time = "2026-11-25T18:56:43.101Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/61/dc/d58e63b99906dcfee4dc4b8bd5d0d4798db648b6c8052353752ff29f2e33/termaid-0.14.1-py3-none-any.whl", hash = "sha256:53a8a2f26c2f439ef5a155fb63a24868f4766b839624029270f63f9c3cee0a68", size = 216905, upload-time = "2026-11-25T18:56:41.723Z" },
+]
+
+[[package]]
 name = "textcase"
 version = "0.4.5"
 source = { registry = "https://pypi.org/simple" }
@@ -1132,6 +1141,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rich" },
     { name = "rich-argparse" },
+    { name = "termaid" },
     { name = "textcase" },
     { name = "tomlkit" },
 ]
@@ -1151,6 +1161,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "rich-argparse", specifier = ">=1.8.0" },
+    { name = "termaid", specifier = ">=0.14.1,<0.15" },
     { name = "textcase", specifier = ">=0.4.5" },
     { name = "tomlkit", specifier = ">=0.15.1" },
 ]
