@@ -298,6 +298,7 @@ def buildParser(config: Optional[Config] = None) -> argparse.ArgumentParser:
     newParser.add_argument("-r", "--requires", help="Comma-separated ids this ticket depends on.")
     newParser.add_argument("-p", "--priority", type=int, help=f"Priority, defaulting to the configured defaultPriority. {priorityOptions}")
     newParser.add_argument("-b", "--body", help="Prose for the body, placed under a heading built from the title.")
+    newParser.add_argument("-e", "--edit", action="store_true", help="Open the new ticket in your editor once it is created, the same way the ticket's 'open' command does.")
 
     listParser: argparse.ArgumentParser = commands.add_parser("list", help="List ticket summaries.", formatter_class=RichHelpFormatter)
     listParser.add_argument("filters", nargs="*", metavar="FILTER", help=f"Filters in any order, each read from its own shape: a status ({', '.join(STATUSES)}), a key, or a priority ceiling. The flags below are the same three, named explicitly.")
@@ -437,6 +438,8 @@ def buildTicketParser(commands: argparse._SubParsersAction, priorityOptions: str
     metaParser.add_argument("key", nargs="?", metavar="KEY", help="The metadata key. Namespace it, for example 'video', so it cannot collide with another tool's key. Omit it to print the whole map as JSON.")
     metaParser.add_argument("value", nargs="?", metavar="VALUE", help="The value to store. Omit it to print the key's value and nothing else.")
     metaParser.add_argument("-c", "--clear", action="store_true", help="Remove the key instead of setting it.")
+
+    ticketCommands.add_parser("open", help="Open the ticket's file in your editor, read from $VISUAL, then $EDITOR, then the platform default, and wait for it to close.", formatter_class=RichHelpFormatter)
 
     return ticketParser
 
