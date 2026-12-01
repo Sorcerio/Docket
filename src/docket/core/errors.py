@@ -120,3 +120,11 @@ class TicketParseError(DocketError):
     This covers a missing frontmatter block, unparseable YAML, and a required field that is absent or of the wrong type.
     It does not cover a field whose value breaks a rule, such as an out-of-range priority, because those are reported by `validate` instead.
     """
+
+
+class EditorError(DocketError):
+    """
+    Raised when the editor a person configured cannot open a ticket.
+
+    This covers an editor that cannot be found or launched, an editor string that cannot be read, and an editor that exits reporting a failure. Only the CLI opens an editor, but the error joins the one hierarchy so the CLI translates it the same way it translates every other failure.
+    """

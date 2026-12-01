@@ -6,7 +6,9 @@ Shared fixtures building throwaway consumer repositories on disk.
 
 # MARK: Imports
 
+import sys
 from pathlib import Path
+from typing import Callable
 
 import pytest
 
@@ -35,6 +37,18 @@ META = "campaign and progression"
 
 # How wide `rich` renders during tests, in columns.
 CONSOLE_WIDTH: str = "400" # Avoids word wraps
+
+# What the stand-in editor appends to the file it is handed, so a test can tell the editor really reached it.
+EDITED_MARKER: str = "Edited by the stand-in editor."
+
+# The stand-in editor itself. It appends the marker to the file named last and exits with the status named first, which is everything a test needs from an editor without one ever waiting on a person.
+FAKE_EDITOR_SOURCE: str = f"""import sys
+
+with open(sys.argv[-1], "a", encoding="utf-8") as handle:
+    handle.write({EDITED_MARKER!r} + "\\n")
+
+sys.exit(int(sys.argv[1]))
+"""
 
 # MARK: Fixtures
 
@@ -99,3 +113,24 @@ def store(config: Config) -> Store:
     """
 
     return Store(config)
+
+
+@pytest.fixture
+def fakeEditor(tmp_path: Path) -> Callable[[int], str]:
+    """
+    Write a stand-in editor and build the editor strings that launch it.
+
+    The string quotes both paths the way a person would quote an editor living under `Program Files`, so every launch also exercises the splitting of a quoted command.
+
+    tmp_path: The pytest-provided temporary directory.
+
+    Returns a function taking the exit status the editor should report and returning the editor string for `$EDITOR`.
+    """
+
+    script: Path = tmp_path / "fakeEditor.py"
+    script.write_text(FAKE_EDITOR_SOURCE, encoding="utf-8")
+
+    def build(exitCode: int = 0) -> str:
+        return f'"{sys.executable}" "{script}" {exitCode}'
+
+    return build
