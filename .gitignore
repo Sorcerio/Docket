@@ -17,6 +17,8 @@ wheels/
 .claude/skills/commit-message/
 .claude/skills/talk-content/
 .claude/skills/video-planner/
+.claude/skills/dev-batch/
+.claude/worktrees/
 .videos/
 graph.mmd
 docs/pdoc/
