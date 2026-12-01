@@ -309,7 +309,10 @@ def buildParser(config: Optional[Config] = None) -> argparse.ArgumentParser:
 
     graphParser: argparse.ArgumentParser = commands.add_parser("graph", help="Draw the dependency graph in the terminal, or render it as mermaid source.", formatter_class=RichHelpFormatter)
     addScopeArguments(graphParser, keyOptions)
-    graphParser.add_argument("-m", "--mermaid", action="store_true", help="Render mermaid source instead of drawing. This is the form for machines, being a fraction of the drawing's size and spelling out every edge.")
+    # ASCII only shapes a drawing, so asking for it alongside the source is refused rather than silently ignored.
+    graphFormGroup = graphParser.add_mutually_exclusive_group()
+    graphFormGroup.add_argument("-m", "--mermaid", action="store_true", help="Render mermaid source instead of drawing. This is the form for machines, being a fraction of the drawing's size and spelling out every edge.")
+    graphFormGroup.add_argument("-a", "--ascii", action="store_true", help="Draw the boxes and edges in plain ASCII rather than Unicode box-drawing characters, for terminals and fonts that lack them. Titles are drawn as written.")
     graphParser.add_argument("-o", "--output", help="Write to a file rather than to stdout, in whichever form was chosen.")
 
     keyParser: argparse.ArgumentParser = commands.add_parser("key", help="Inspect and manage the key registry.", formatter_class=RichHelpFormatter)

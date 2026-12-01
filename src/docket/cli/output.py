@@ -174,7 +174,7 @@ def useUtf8Streams() -> None:
             stream.reconfigure(encoding="utf-8")
 
 
-def drawDiagram(source: str, width: Optional[int] = None) -> Text:
+def drawDiagram(source: str, width: Optional[int] = None, ascii: bool = False) -> Text:
     """
     Draw mermaid source as character art, colored from its own class definitions.
 
@@ -183,6 +183,7 @@ def drawDiagram(source: str, width: Optional[int] = None) -> Text:
     Args:
         source: The mermaid source to draw.
         width: The columns to fit the drawing into, or `None` to draw it at its natural width.
+        ascii: Draw the boxes and edges in plain ASCII rather than Unicode box-drawing characters. Labels are drawn as written either way.
 
     Returns:
         The drawing, whose `plain` form is the same art with no styling.
@@ -199,7 +200,8 @@ def drawDiagram(source: str, width: Optional[int] = None) -> Text:
             The drawing.
         """
 
-        return termaid.render_rich(source, **{"max_label_width": LABEL_WRAP_WIDTH, **overrides})
+        # The character set is fixed here rather than passed as an override, so every redraw made while fitting keeps it.
+        return termaid.render_rich(source, use_ascii=ascii, **{"max_label_width": LABEL_WRAP_WIDTH, **overrides})
 
     drawing: Text = draw()
 

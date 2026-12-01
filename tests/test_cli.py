@@ -1528,6 +1528,58 @@ def testDrawDiagramFitsAWidthWhenAsked(inRepo: Path) -> None:
     assert fitted <= natural - 10
 
 
+def testDrawDiagramStaysAsciiWhileFitting() -> None:
+    """
+    Every redraw made while fitting a width keeps the ASCII character set, so a narrowed drawing never falls back to box-drawing characters.
+    """
+
+    source: str = 'graph TD\n  A["Alpha Ticket"] --> C["Gamma"]\n  B["Beta Ticket"] --> C\n  D["Delta Ticket"] --> C\n  classDef todoP2 fill:#444,color:#fff\n  class A todoP2\n'
+
+    natural: Text = drawDiagram(source, ascii=True)
+    fitted: Text = drawDiagram(source, _maxLineWidth(natural.plain) - 10, ascii=True)
+
+    for drawing in (natural, fitted):
+        assert drawing.plain.isascii()
+        assert "+" in drawing.plain
+
+    # The character set changes, not the coloring.
+    assert any("#444" in str(span.style) for span in natural.spans)
+
+
+def testGraphDrawsInAsciiWhenAsked(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    `-a` draws the boxes and edges in plain ASCII, both to the terminal and to a file.
+    """
+
+    main(["new", "CORE", "App Shell"])
+    main(["new", "GEN", "Battlescape", "--requires", "CORE-1"])
+    capsys.readouterr()
+
+    assert main(["graph", "-a"]) == EXIT_OK
+
+    out: str = capsys.readouterr().out
+
+    assert "CORE-1" in out
+    assert "GEN-1" in out
+    assert out.isascii()
+
+    target: Path = inRepo / "out" / "graph.txt"
+
+    assert main(["graph", "--ascii", "--output", str(target)]) == EXIT_OK
+    assert target.read_text(encoding="utf-8").isascii()
+
+
+def testGraphRefusesAsciiWithMermaid(inRepo: Path) -> None:
+    """
+    ASCII only shapes a drawing, so asking for it alongside the mermaid source is refused rather than silently ignored.
+    """
+
+    with pytest.raises(SystemExit) as excInfo:
+        main(["graph", "-a", "-m"])
+
+    assert excInfo.value.code == EXIT_USAGE
+
+
 def testUseUtf8StreamsReconfiguresAnotherEncoding(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Windows opens a pipe in the locale's codepage, which cannot encode a drawing's box characters.

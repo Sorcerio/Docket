@@ -115,7 +115,7 @@ Everything else works on the set:
 ```bash
 docket new CORE "Skirmish setup" [-r CORE-9,GEN-3] [-p 1] [-b TEXT] [-e]
 docket list [-s todo] [-k CORE] [-m 2] [-r]
-docket graph [-i CORE-14 | -k GEN | -s todo] [-m] [-o FILE]
+docket graph [-i CORE-14 | -k GEN | -s todo] [-m | -a] [-o FILE]
 docket key list | add KEY "desc" [-r TEXT] | remove KEY
 docket validate | deploy PATH | upgrade PATH
 docket docs handoff [-p] [-o FILE]
@@ -124,7 +124,7 @@ docket docs roadmap [CORE-14 | GEN | todo] [-m N] [-p] [-o FILE]
 
 `docs` writes a file: `handoff.md` and `roadmap.md` at the repo root. `-p/--print` sends it to stdout instead, `-o` picks another path, and passing both writes the file and prints it. `graph` is the exception, printing unless you ask for a file, because it is usually looked at once rather than kept.
 
-`docket graph` draws the dependency graph right in the terminal, colored by status and priority and narrowed to fit the window where it can. `-m/--mermaid` prints the mermaid source instead, which is the form to pipe or hand to an agent, since it is a fraction of the drawing's size and spells out every edge. `-o` writes whichever form you chose, with a drawing written as plain text.
+`docket graph` draws the dependency graph right in the terminal, colored by status and priority and narrowed to fit the window where it can. `-m/--mermaid` prints the mermaid source instead, which is the form to pipe or hand to an agent, since it is a fraction of the drawing's size and spells out every edge. `-a/--ascii` draws the boxes and edges in plain ASCII for terminals and fonts without box-drawing characters, leaving titles as written. `-o` writes whichever form you chose, with a drawing written as plain text.
 
 `docket docs roadmap` is the committable picture of the graph: a markdown file wrapping a mermaid diagram, plus the legend a renderer that ignores styling would otherwise leave you without. Past `maxRoadmapNodes` it drops the closed tickets furthest from the work still open, and never drops an open ticket, so the diagram stays readable without losing what is ahead.
 

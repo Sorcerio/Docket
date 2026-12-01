@@ -404,7 +404,7 @@ def commandGraph(args: argparse.Namespace, store: Store, output: Output) -> int:
         return EXIT_OK
 
     # Only a drawing headed for the terminal is fitted to it, since a file has no width to fit and keeps the layout whole.
-    drawing: Text = drawDiagram(source, output.terminalWidth if args.output is None else None)
+    drawing: Text = drawDiagram(source, output.terminalWidth if args.output is None else None, ascii=args.ascii)
 
     return emitDocument(drawing, args.output, OUTPUT_ARGUMENT, output)
 
