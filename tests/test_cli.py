@@ -46,8 +46,6 @@ from docket.core.roadmap import ROADMAP_FILENAME
 from docket.core.store import Store
 from docket.core.ticket import CANONICAL_FIELDS, STATUSES
 
-from conftest import EDITED_MARKER
-
 # MARK: Fixtures
 
 
@@ -2131,7 +2129,7 @@ def testIdListParsingRejectsTheSentinelMixedWithIds() -> None:
         parseIdList("CORE-9,none")
 
 
-def testOpenHandsTheTicketToTheEditor(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+def testOpenHandsTheTicketToTheEditor(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str], editedMarker: str) -> None:
     """
     Opening a ticket hands its own file to the editor, and a clean edit says nothing at all.
     """
@@ -2142,11 +2140,11 @@ def testOpenHandsTheTicketToTheEditor(inRepo: Path, capsys: pytest.CaptureFixtur
 
     assert main(["CORE-1", "open"]) == EXIT_OK
 
-    assert EDITED_MARKER in (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
+    assert editedMarker in (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
     assert capsys.readouterr().err == ""
 
 
-def testOpenFindsADoneTicket(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+def testOpenFindsADoneTicket(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str], editedMarker: str) -> None:
     """
     The file is opened wherever its status put it, rather than where a fresh ticket would land.
     """
@@ -2158,7 +2156,7 @@ def testOpenFindsADoneTicket(inRepo: Path, capsys: pytest.CaptureFixture[str], m
 
     assert main(["CORE-1", "open"]) == EXIT_OK
 
-    assert EDITED_MARKER in (inRepo / "docs" / "tickets" / "done" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
+    assert editedMarker in (inRepo / "docs" / "tickets" / "done" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
 
 
 def testOpenOnAnUnknownIdFailsWithoutLaunching(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
@@ -2230,7 +2228,7 @@ def testOpenIsOnlyReachedThroughTheId(inRepo: Path) -> None:
     assert excInfo.value.code == EXIT_USAGE
 
 
-def testNewWithEditOpensTheCreatedTicket(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+def testNewWithEditOpensTheCreatedTicket(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str], editedMarker: str) -> None:
     """
     The flag opens the file creation just wrote, after reporting where it landed.
     """
@@ -2240,10 +2238,10 @@ def testNewWithEditOpensTheCreatedTicket(inRepo: Path, capsys: pytest.CaptureFix
     assert main(["new", "CORE", "Skirmish Setup", "-e"]) == EXIT_OK
 
     assert "CORE-1" in capsys.readouterr().out
-    assert EDITED_MARKER in (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
+    assert editedMarker in (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
 
 
-def testNewWithoutEditLaunchesNothing(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+def testNewWithoutEditLaunchesNothing(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str], editedMarker: str) -> None:
     """
     Creating a ticket opens nothing unless asked to.
     """
@@ -2252,7 +2250,7 @@ def testNewWithoutEditLaunchesNothing(inRepo: Path, capsys: pytest.CaptureFixtur
 
     assert main(["new", "CORE", "Skirmish Setup"]) == EXIT_OK
 
-    assert EDITED_MARKER not in (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
+    assert editedMarker not in (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
 
 
 def testNewWithEditOpensNothingWhenCreationFails(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:

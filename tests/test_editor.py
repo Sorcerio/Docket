@@ -14,8 +14,6 @@ import pytest
 from docket.cli.editor import FALLBACK_EDITOR_POSIX, FALLBACK_EDITOR_WINDOWS, FALLBACK_SOURCE, openInEditor, resolveEditor, splitEditorCommand
 from docket.core.errors import EditorError
 
-from conftest import EDITED_MARKER
-
 # MARK: Tests
 
 
@@ -127,7 +125,7 @@ def testAnEditorOfOnlyQuotesIsRefused(isWindows: bool) -> None:
     assert "names no command" in str(raised.value)
 
 
-def testTheEditorReceivesTheFileAndIsWaitedOn(tmp_path: Path, fakeEditor: Callable[..., str]) -> None:
+def testTheEditorReceivesTheFileAndIsWaitedOn(tmp_path: Path, fakeEditor: Callable[..., str], editedMarker: str) -> None:
     """
     The file is handed to the editor last, after the editor's own arguments, and the call returns only once the editor has finished with it.
     """
@@ -137,7 +135,7 @@ def testTheEditorReceivesTheFileAndIsWaitedOn(tmp_path: Path, fakeEditor: Callab
 
     openInEditor(target, {"EDITOR": fakeEditor(0)})
 
-    assert EDITED_MARKER in target.read_text(encoding="utf-8")
+    assert editedMarker in target.read_text(encoding="utf-8")
 
 
 def testAMissingEditorIsNamed(tmp_path: Path) -> None:

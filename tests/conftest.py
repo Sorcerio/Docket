@@ -116,6 +116,17 @@ def store(config: Config) -> Store:
 
 
 @pytest.fixture
+def editedMarker() -> str:
+    """
+    Provide what the stand-in editor appends, so a test can tell the editor really reached a file without importing from this module.
+
+    Returns the marker text.
+    """
+
+    return EDITED_MARKER
+
+
+@pytest.fixture
 def fakeEditor(tmp_path: Path) -> Callable[..., str]:
     """
     Write a stand-in editor and build the editor strings that launch it.
