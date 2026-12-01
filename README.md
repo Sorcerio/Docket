@@ -70,7 +70,7 @@ Goal: a screen where the player sets up one battle and plays it.
 |---|---|
 | `id` | `<KEY>-<NUM>`. Must match the filename prefix. |
 | `title` | Free text, converted to title case on write. Changing it does not rename the file. |
-| `status` | `todo`, `wip`, or `done`. Fixed vocabulary. |
+| `status` | `todo`, `wip`, `done`, or `wont_do`. Fixed vocabulary. `done` and `wont_do` are closed. |
 | `priority` | Integer, `0` most urgent. Ceiling configurable. |
 | `requires` | Ids this depends on. Never lists what it blocks. |
 | `metadata` | Additional freeform key:value pairs handled first-party. |
@@ -87,7 +87,7 @@ A ticket id is the command:
 ```bash
 docket CORE-14         # show it, dependency context and all, with the body rendered as Markdown
 docket CORE-14 show --plain  # the same content as bare text, body left raw
-docket CORE-14 done    # todo, wip, or done. The file follows
+docket CORE-14 done    # todo, wip, done, or wont_do. The file follows
 docket CORE-14 set [-t TEXT] [-p N] [-r A,B|none] [-ra A,B] [-rr A,B]
 docket CORE-14 meta [KEY [VALUE]] [-c]
 ```
@@ -96,12 +96,12 @@ Every frontmatter field has an accessor that prints the value and nothing else, 
 
 ```bash
 docket CORE-14 title        # the title
-docket CORE-14 status       # todo, wip, or done
+docket CORE-14 status       # todo, wip, done, or wont_do
 docket CORE-14 priority     # the number
 docket CORE-14 requires     # one id per line, nothing when empty
 docket CORE-14 required-by  # the reverse direction, same shape
 docket CORE-14 key          # CORE
-docket CORE-14 ready        # true or false. Every dependency done?
+docket CORE-14 ready        # true or false. Every dependency closed?
 docket CORE-14 body         # the raw Markdown body, no frontmatter
 docket CORE-14 meta         # the whole map as JSON
 docket CORE-14 meta KEY     # one value, bare, or JSON when it has structure
@@ -125,11 +125,13 @@ docket docs roadmap [CORE-14 | GEN | todo] [-m N] [-p] [-o FILE]
 
 `docket graph` draws the dependency graph right in the terminal, colored by status and priority and narrowed to fit the window where it can. `-m/--mermaid` prints the mermaid source instead, which is the form to pipe or hand to an agent, since it is a fraction of the drawing's size and spells out every edge. `-o` writes whichever form you chose, with a drawing written as plain text.
 
-`docket docs roadmap` is the committable picture of the graph: a markdown file wrapping a mermaid diagram, plus the legend a renderer that ignores styling would otherwise leave you without. Past `maxRoadmapNodes` it drops the completed tickets furthest from the work still open, and never drops an open ticket, so the diagram stays readable without losing what is ahead.
+`docket docs roadmap` is the committable picture of the graph: a markdown file wrapping a mermaid diagram, plus the legend a renderer that ignores styling would otherwise leave you without. Past `maxRoadmapNodes` it drops the closed tickets furthest from the work still open, and never drops an open ticket, so the diagram stays readable without losing what is ahead.
 
 `-r` replaces the dependency list. `-ra` and `-rr` edit the one already there. Both in one call is refused.
 
-A ticket is ready when every id in its `requires` names a ticket that is `done`. A missing dependency blocks, and a `done` ticket is never ready, so `docket list -r` is the set you can pick up right now.
+A ticket is ready when every id in its `requires` names a closed ticket, either `done` or `wont_do`. A missing dependency blocks, and a closed ticket is never ready, so `docket list -r` is the set you can pick up right now.
+
+`wont_do` closes a ticket without its work being completed. Record why at the top of its body as a `> [!WARNING]` blockquote opening with `**Closed as Won't Do**`, as the deployed `CLAUDE.md` describes.
 
 Every short flag has a long form (`-k/--key`, `-p/--priority`, `-m/--priority-max`, and so on). `--help` lists your actual keys and priority range.
 
@@ -141,7 +143,7 @@ Every short flag has a long form (`-k/--key`, `-p/--priority`, `-m/--priority-ma
 |---|---|
 | `list_tickets(status?, key?, priority_max?)` | Summaries only, never bodies. |
 | `read_ticket(id)` | Full body plus both dependency directions. |
-| `check_ready(id)` | Whether every dependency is done, and what is blocking. |
+| `check_ready(id)` | Whether every dependency is closed, and what is blocking. |
 | `create_ticket(key, title, body?, requires?, priority?)` | Allocates the id, writes the file. |
 | `update_ticket(id, title?, priority?, requires?, requires_add?, requires_remove?)` | Those three fields only. |
 | `set_status(id, status)` | Writes frontmatter and moves the file together. |
@@ -166,7 +168,7 @@ Save what comes back into your todo directory and run `docket validate`. That is
 ## Key Ticket Rules
 
 1. **Dependencies point one way.** A ticket declares `requires` and nothing else. Reverse edges are derived, so a one-sided edge is impossible rather than merely detectable.
-2. **Status is the truth, the directory follows.** Only `done` moves a file, and nothing writes one without the other. `validate` catches a file moved by hand.
+2. **Status is the truth, the directory follows.** Only the closed statuses, `done` and `wont_do`, move a file into `done/`, and both satisfy whatever requires them. Nothing writes the status without the move. `validate` catches a file moved by hand.
 3. **Keys are a whitelist.** An unregistered key is refused, so a typo cannot spawn an orphan group. A key must be added explicitly before it can be used.
 
 ## Configuration

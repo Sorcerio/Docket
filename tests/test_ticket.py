@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from docket.core.errors import TicketParseError
-from docket.core.ticket import Ticket, buildBody, parseTicket, serializeTicket, splitFrontmatter
+from docket.core.ticket import CLOSED_STATUSES, STATUSES, Ticket, buildBody, isClosedStatus, parseTicket, serializeTicket, splitFrontmatter
 
 # MARK: Constants
 
@@ -50,7 +50,24 @@ def testParseReadsEveryField() -> None:
     assert ticket.requires == ["CORE-9", "GEN-3"]
     assert ticket.metadata == {}
     assert ticket.key == "CORE"
-    assert not ticket.isDone
+    assert not ticket.isClosed
+
+
+@pytest.mark.parametrize(("status", "closed"), [("todo", False), ("wip", False), ("done", True), ("wont_do", True), ("blocked", False)])
+def testClosedStatusesAreDoneAndWontDo(status: str, closed: bool) -> None:
+    """
+    A ticket is closed whether its work was completed or deliberately dropped, and a status outside the vocabulary closes nothing.
+    """
+
+    assert isClosedStatus(status) is closed
+
+
+def testClosedStatusesBelongToTheVocabulary() -> None:
+    """
+    A closed status the vocabulary does not hold could never be written, so the closed set has to sit inside it.
+    """
+
+    assert CLOSED_STATUSES <= set(STATUSES)
 
 
 def testParsePreservesTheBodyVerbatim() -> None:

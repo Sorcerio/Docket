@@ -51,6 +51,8 @@ A ticket file has two halves with different rules. The body, everything below th
 
 So: use `update_ticket` for title, priority, and dependencies, `set_metadata` for one metadata entry at a time, and `set_status` for status. Never move a file between the todo and done directories by hand, because `set_status` writes the frontmatter and performs the move together. Never rename a ticket file, because filenames are frozen at creation and other tickets reference them.
 
+A ticket closed without being completed takes the status `wont_do` rather than `done`. Record why at the top of its body, directly under the `# Title` heading, as a `> [!WARNING]` blockquote opening with `> **Closed as Won't Do**` and then the reason.
+
 `metadata` is a free-form map any tool or skill can attach entries to. Namespace your key so two consumers never collide, for example `video` rather than `covered`. `set_metadata` touches only the key you name, leaving every other consumer's entries alone.
 
 Dependencies are stored in one direction only. A ticket declares `requires`, and never declares what it blocks. `read_ticket` returns both directions, deriving the reverse side for you.
@@ -76,7 +78,7 @@ async def listTickets(status: Optional[str] = None, key: Optional[str] = None, p
     Returns id, title, status, priority, and key for each match. Never returns bodies, so listing many tickets stays cheap. Call `read_ticket` for the body of one.
 
     Args:
-        status: Keep only tickets with this status. One of todo, wip, done.
+        status: Keep only tickets with this status. One of todo, wip, done, wont_do.
         key: Keep only tickets carrying this key.
         priority_max: Keep only tickets at or below this priority number. 0 is most urgent.
     """
@@ -119,9 +121,9 @@ async def checkReady(id: str) -> str:
     """
     Report whether a ticket can be worked on now, rather than leaving you to work it out.
 
-    Ready means every id in `requires` names a ticket that is done. Only the direct dependencies are consulted, since a done ticket is taken at its word. A dependency naming a ticket that does not exist blocks, and is returned in `blocked_by` with `exists` false.
+    Ready means every id in `requires` names a ticket that is closed, as either done or wont_do. Only the direct dependencies are consulted, since a closed ticket is taken at its word. A dependency naming a ticket that does not exist blocks, and is returned in `blocked_by` with `exists` false.
 
-    A ticket that is itself done is never ready, because there is no work left to be ready for. That case returns an empty `blocked_by`, so an empty list alongside `ready` false means finished rather than unblocked.
+    A ticket that is itself closed is never ready, because there is no work left to be ready for. That case returns an empty `blocked_by`, so an empty list alongside `ready` false means closed rather than unblocked.
 
     Args:
         id: The ticket id, for example CORE-14.
@@ -221,7 +223,7 @@ async def setStatus(id: str, status: str) -> str:
 
     Args:
         id: The ticket id.
-        status: One of todo, wip, done. Only done moves the file into the done directory.
+        status: One of todo, wip, done, wont_do. The closed statuses, done and wont_do, move the file into the done directory. Use wont_do for a ticket closed without being completed.
     """
 
     ticket: Ticket = _store().setStatus(id, status)
@@ -239,7 +241,7 @@ async def graphTool(id: Optional[str] = None, key: Optional[str] = None, status:
     Args:
         id: Scope to one ticket's transitive ancestors and descendants.
         key: Scope to one key, plus its immediate cross-key neighbors, which are marked so the boundary is visible.
-        status: Scope to the tickets with this status alone, one of todo, wip, done. Nothing outside it is borrowed, so an edge survives only when both of its ends carry the status.
+        status: Scope to the tickets with this status alone, one of todo, wip, done, wont_do. Nothing outside it is borrowed, so an edge survives only when both of its ends carry the status.
     """
 
     store: Store = _store()

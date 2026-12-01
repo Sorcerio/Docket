@@ -13,7 +13,7 @@ import pytest
 from docket.core.config import Config
 from docket.core.errors import ConflictingArgumentsError, EmptyValueError, InvalidPriorityError, InvalidStatusError, TicketNotFoundError, UnknownKeyError
 from docket.core.store import Store, TicketResult, TicketSet
-from docket.core.ticket import Ticket, parseTicket
+from docket.core.ticket import CLOSED_STATUSES, Ticket, parseTicket
 
 # MARK: Functions
 
@@ -507,25 +507,41 @@ def testSetMetadataPersistsAcrossALoad(store: Store) -> None:
     assert store.load("CORE-1").metadata == {"video": "2026-01-devlog"}
 
 
-def testSetStatusToDoneMovesTheFile(store: Store, config: Config) -> None:
+@pytest.mark.parametrize("status", sorted(CLOSED_STATUSES))
+def testSetStatusToAClosedStatusMovesTheFile(store: Store, config: Config, status: str) -> None:
     """
-    The frontmatter and the directory are written together, never one without the other.
+    The frontmatter and the directory are written together, never one without the other, and every closed status shares the done directory.
     """
 
     created: Ticket = store.create(key="CORE", title="Skirmish Setup").ticket
     todoPath: Path = created.path
 
-    moved: Ticket = store.setStatus("CORE-1", "done")
+    moved: Ticket = store.setStatus("CORE-1", status)
 
-    assert moved.status == "done"
+    assert moved.status == status
     assert not todoPath.exists()
     assert moved.path == config.donePath / "CORE-1_skirmishSetup.md"
-    assert parseTicket(moved.path.read_text(encoding="utf-8")).status == "done"
+    assert parseTicket(moved.path.read_text(encoding="utf-8")).status == status
+
+
+def testSetStatusBetweenClosedStatusesStaysInDone(store: Store, config: Config) -> None:
+    """
+    Both closed statuses share the done directory, so changing one for the other rewrites the frontmatter and leaves the file where it is.
+    """
+
+    store.create(key="CORE", title="Skirmish Setup")
+    store.setStatus("CORE-1", "done")
+
+    changed: Ticket = store.setStatus("CORE-1", "wont_do")
+
+    assert changed.path == config.donePath / "CORE-1_skirmishSetup.md"
+    assert parseTicket(changed.path.read_text(encoding="utf-8")).status == "wont_do"
+    assert not (config.todoPath / "CORE-1_skirmishSetup.md").exists()
 
 
 def testSetStatusToWipStaysInTodo(store: Store, config: Config) -> None:
     """
-    Only `done` moves a file, so `wip` lives alongside `todo` exactly as the source repository did it.
+    Only a closed status moves a file, so `wip` lives alongside `todo` exactly as the source repository did it.
     """
 
     store.create(key="CORE", title="Skirmish Setup")
@@ -536,13 +552,14 @@ def testSetStatusToWipStaysInTodo(store: Store, config: Config) -> None:
     assert moved.path == config.todoPath / "CORE-1_skirmishSetup.md"
 
 
-def testSetStatusBackToTodoMovesTheFileBack(store: Store, config: Config) -> None:
+@pytest.mark.parametrize("status", sorted(CLOSED_STATUSES))
+def testSetStatusBackToTodoMovesTheFileBack(store: Store, config: Config, status: str) -> None:
     """
-    The move is symmetric, so reopening a finished ticket returns it to the todo directory.
+    The move is symmetric, so reopening a closed ticket returns it to the todo directory.
     """
 
     store.create(key="CORE", title="Skirmish Setup")
-    store.setStatus("CORE-1", "done")
+    store.setStatus("CORE-1", status)
 
     reopened: Ticket = store.setStatus("CORE-1", "todo")
 

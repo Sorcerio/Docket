@@ -13,7 +13,7 @@ from typing import Iterable, Optional
 
 from docket.core.ids import parseId
 from docket.core.store import TicketSet
-from docket.core.ticket import STATUS_DONE, Ticket
+from docket.core.ticket import Ticket, isClosedStatus
 
 # MARK: Classes
 
@@ -70,10 +70,10 @@ class Readiness:
 
     id: str
 
-    # Whether every dependency is done and there is still work left to do.
+    # Whether every dependency is closed and there is still work left to do.
     isReady: bool
 
-    # The resolved records of everything holding this ticket back, in the same shape `dependencyContext` returns. Empty on a ticket that is itself done, since nothing is blocking it.
+    # The resolved records of everything holding this ticket back, in the same shape `dependencyContext` returns. Empty on a ticket that is itself closed, since nothing is blocking it.
     blockedBy: tuple[dict[str, object], ...] = ()
 
 
@@ -329,7 +329,7 @@ def cullGraph(graph: ResolvedGraph, maxNodes: int) -> CulledGraph:
         return CulledGraph(graph=graph)
 
     # Seed with everything still open, which is the part of the graph a reader is looking for and the part that is never given up.
-    included: set[str] = {node.id for node in graph.nodes.values() if node.status != STATUS_DONE}
+    included: set[str] = {node.id for node in graph.nodes.values() if not isClosedStatus(node.status)}
 
     # Walk outward from that seed, one distance ring at a time, until the ceiling is met or the reachable graph runs out.
     frontier: set[str] = included
@@ -393,9 +393,9 @@ def ticketReadiness(ticketSet: TicketSet, ticketId: str) -> Readiness:
     """
     Decide whether one ticket can be worked on now.
 
-    Ready means every id in `requires` names a ticket that is done. Only the direct dependencies are consulted, because a done ticket is taken at its word. A done dependency with unfinished dependencies of its own is an inconsistency, and reporting that is `validate`'s job rather than this one's.
+    Ready means every id in `requires` names a ticket that is closed, as `done` or as `wont_do`. A dependency closed as `wont_do` satisfies its dependents just as a `done` one does, since closing it is the decision that nothing more will come of it. Only the direct dependencies are consulted, because a closed ticket is taken at its word. A closed dependency with unfinished dependencies of its own is an inconsistency, and reporting that is `validate`'s job rather than this one's.
 
-    A dependency naming a ticket that does not exist blocks, since a link the reader cannot follow is not the same as clear road. A cycle blocks without a special case, because no ticket in one is ever done.
+    A dependency naming a ticket that does not exist blocks, since a link the reader cannot follow is not the same as clear road. A cycle blocks without a special case, because no ticket in one is ever closed.
 
     Args:
         ticketSet: The loaded tickets.
@@ -514,7 +514,7 @@ def _readinessOf(ticketSet: TicketSet, ticket: Ticket) -> Readiness:
     """
 
     # A finished ticket has no work left to be ready for, so it is not ready and nothing is holding it back.
-    if ticket.isDone:
+    if ticket.isClosed:
         return Readiness(id=ticket.id, isReady=False)
 
     blockers: list[dict[str, object]] = [_contextEntry(ticketSet, requiredId) for requiredId in ticket.requires if not _isSatisfied(ticketSet, requiredId)]
@@ -530,12 +530,12 @@ def _isSatisfied(ticketSet: TicketSet, requiredId: str) -> bool:
         requiredId: The id the depending ticket names.
 
     Returns:
-        `True` only when the id names a ticket that exists and is done.
+        `True` only when the id names a ticket that exists and is closed.
     """
 
     required: Optional[Ticket] = ticketSet.tickets.get(requiredId)
 
-    return required is not None and required.isDone
+    return required is not None and required.isClosed
 
 
 def _contextEntry(ticketSet: TicketSet, ticketId: str) -> dict[str, object]:

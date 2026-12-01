@@ -27,7 +27,7 @@ from docket.core.ticket import Ticket
 # MARK: Constants
 
 # Styles for the status column, matching the intent of the mermaid classes without depending on them.
-STATUS_STYLES: dict[str, str] = {"todo": "dim", "wip": "yellow", "done": "green"}
+STATUS_STYLES: dict[str, str] = {"todo": "dim", "wip": "yellow", "done": "green", "wont_do": "magenta"}
 
 # The columns of a dependency table, shared by its styled and plain forms so the two cannot drift.
 CONTEXT_COLUMNS: tuple[str, str, str] = ("ID", "STATUS", "TITLE")

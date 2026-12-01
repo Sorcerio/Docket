@@ -35,6 +35,7 @@ graph TD
 | `[ ]` | todo, not started |
 | `{ }` | wip, in flight |
 | `( )` | done |
+| `([ ])` | wont_do, closed without being done |
 
 Arrows indicate required order of operations.
 

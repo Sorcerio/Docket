@@ -51,7 +51,7 @@ ACCESSORS: dict[str, str] = {
     "requires": "Print the ids this ticket depends on, one per line. Prints nothing when there are none.",
     "required-by": "Print the ids of the tickets depending on this one, one per line. Prints nothing when there are none.",
     "key": "Print the key portion of the ticket's id and nothing else.",
-    "ready": "Print whether every dependency is done, as a bare true or false.",
+    "ready": "Print whether every dependency is closed, as a bare true or false.",
     "body": "Print the ticket's body as raw Markdown, with no frontmatter. Prints nothing when it is empty.",
 }
 
@@ -304,7 +304,7 @@ def buildParser(config: Optional[Config] = None) -> argparse.ArgumentParser:
     listParser.add_argument("-s", "--status", choices=STATUSES, help="Keep only tickets with this status.")
     listParser.add_argument("-k", "--key", help=f"Keep only tickets carrying this key. {keyOptions}")
     listParser.add_argument("-m", "--priority-max", type=int, dest="priorityMax", help=f"Keep only tickets at or below this priority number. {priorityOptions}")
-    listParser.add_argument("-r", "--ready", action="store_true", help="Keep only tickets whose dependencies are all done. A done ticket is never ready, so this never shows one.")
+    listParser.add_argument("-r", "--ready", action="store_true", help="Keep only tickets whose dependencies are all closed, as done or wont_do. A closed ticket is never ready, so this never shows one.")
 
     graphParser: argparse.ArgumentParser = commands.add_parser("graph", help="Draw the dependency graph in the terminal, or render it as mermaid source.", formatter_class=RichHelpFormatter)
     addScopeArguments(graphParser, keyOptions)

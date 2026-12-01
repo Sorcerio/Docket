@@ -24,7 +24,7 @@ Prose, unparsed and unconstrained.
 |---|---|
 | `id` | `<KEY>-<NUM>`. Allocated at creation. Never change it. |
 | `title` | Free text, converted to title case on write. May change. The filename does not follow it. |
-| `status` | `todo`, `wip`, or `done`. Nothing else is valid. |
+| `status` | `todo`, `wip`, `done`, or `wont_do`. Nothing else is valid. `done` and `wont_do` are the closed statuses. |
 | `priority` | Integer, `0` most urgent. |
 | `requires` | Ids this ticket depends on. May be empty. |
 | `metadata` | Free-form `{key: value}` map for any tool or skill to attach data to. Namespace your key so it cannot collide with another consumer's. |
@@ -52,6 +52,27 @@ A ticket file has two halves, and they have different rules.
 Never move a file between `todo/` and `done/` yourself. The `status` field is the truth and the directory is a projection of it. `set_status` writes both together, and it is the only thing that does. A file moved by hand leaves the two disagreeing, and `validate` will report it as an error.
 
 Filenames are frozen at creation. Retitling a ticket deliberately does not rename its file, because renaming would break every prose cross-reference pointing at it from other tickets. Do not rename one to "fix" a stale slug. It is stale on purpose.
+
+## Closing a ticket without doing it
+
+When a ticket is closed without its work being completed, set its status to `wont_do` rather than `done`. It moves into `done/` like any closed ticket and satisfies whatever requires it, but it stays distinguishable from finished work.
+
+Record why at the top of the body, directly under the `# Title` heading, as a warning blockquote:
+
+```markdown
+# Skirmish Setup
+
+> [!WARNING]
+> **Closed as Won't Do**
+>
+> Why it was closed, what would have to change for it to be worth reopening, and any ticket that replaces it.
+
+The original body continues here, untouched.
+```
+
+The status is what a tool reads, and the blockquote is what a person reads. No tool parses or writes it, so add it by editing the body directly when you call `set_status` with `wont_do`. Leave the rest of the body as it was, because it is the record of what was planned.
+
+A dependent of a `wont_do` ticket is unblocked by it, exactly as by a `done` one. Before closing a ticket this way, read its `requiredBy` and decide whether each dependent still makes sense without it.
 
 ## Tickets written outside this repository
 
@@ -92,7 +113,7 @@ A ticket declares what it `requires`. It never declares what it blocks.
 
 The reverse direction is derived, not stored. `read_ticket` returns both, so to find out what a ticket is blocking, read it and look at `requiredBy`. Do not add a "blocks" field. Storing both directions guarantees they eventually disagree, which is exactly what this design exists to prevent.
 
-Whether a ticket is ready to be worked on is derived the same way. Call `check_ready` rather than listing statuses and deciding for yourself, so that every caller gets the same answer from the same rule. Ready means every id in `requires` names a ticket that is `done`, a missing dependency blocks, and a ticket that is already `done` is never ready.
+Whether a ticket is ready to be worked on is derived the same way. Call `check_ready` rather than listing statuses and deciding for yourself, so that every caller gets the same answer from the same rule. Ready means every id in `requires` names a closed ticket, either `done` or `wont_do`, a missing dependency blocks, and a ticket that is already closed is never ready.
 
 To change one edge, use `update_ticket` with `requires_add` or `requires_remove` rather than reading the list and passing it back with one entry different. Those edit the list in place, so nothing you did not name is at risk. Reserve `requires` for when you genuinely mean to replace the whole list, and never pass it in the same call as an edit, which is refused.
 

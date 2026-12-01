@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 import pytest
+from rich.text import Text
 
 from docket.cli import (
     ACCESSORS,
@@ -37,13 +38,13 @@ from docket.cli import (
     rewriteIdFirst,
     tryDiscoverConfig,
 )
-from docket.cli.output import drawDiagram, useUtf8Streams
+from docket.cli.output import STATUS_STYLES, drawDiagram, useUtf8Streams
 from docket.core.config import Config, loadConfig
 from docket.core.errors import ConflictingArgumentsError, InvalidArgumentError, InvalidIdError
 from docket.core.handoff import HANDOFF_FILENAME
 from docket.core.roadmap import ROADMAP_FILENAME
 from docket.core.store import Store
-from docket.core.ticket import CANONICAL_FIELDS
+from docket.core.ticket import CANONICAL_FIELDS, STATUSES
 
 # MARK: Fixtures
 
@@ -815,7 +816,8 @@ def testEveryStatusIsItsOwnCommand(inRepo: Path, capsys: pytest.CaptureFixture[s
     main(["new", "CORE", "Skirmish Setup"])
     capsys.readouterr()
 
-    for status in ("wip", "done", "todo"):
+    # Visit every status, saving the one a new ticket already carries for last so each write is a real change.
+    for status in (*STATUSES[1:], STATUSES[0]):
         assert main(["CORE-1", status]) == EXIT_OK
         capsys.readouterr()
 
@@ -1446,6 +1448,50 @@ def testGraphDrawsAnEmptyScopeAsNoTickets(inRepo: Path, capsys: pytest.CaptureFi
     assert "No tickets." in capsys.readouterr().out
 
 
+def testEveryStatusHasATerminalStyle() -> None:
+    """
+    A status missing here would print in the fallback color, reading as one nobody recognizes.
+    """
+
+    for status in STATUSES:
+        assert status in STATUS_STYLES, f"'{status}' has no terminal style"
+
+
+def testWontDoIsListedAndGraphedByItsOwnName(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    `wont_do` is an ordinary word of the vocabulary, so it sets a status, filters a listing, and scopes a graph by shape alone.
+    """
+
+    main(["new", "CORE", "App Shell"])
+    main(["new", "CORE", "Skirmish Setup"])
+    assert main(["CORE-1", "wont_do"]) == EXIT_OK
+    assert (inRepo / "docs" / "tickets" / "done" / "CORE-1_appShell.md").is_file()
+    capsys.readouterr()
+
+    assert main(["list", "wont_do"]) == EXIT_OK
+    listed: str = capsys.readouterr().out
+    assert "CORE-1" in listed
+    assert "CORE-2" not in listed
+
+    assert main(["graph", "-m", "wont_do"]) == EXIT_OK
+    assert 'CORE_1(["CORE-1' in capsys.readouterr().out
+
+
+def testDrawDiagramColorsAWontDoNode() -> None:
+    """
+    The terminal renderer reads the class straight from the source, so a `wont_do` node wears its own fill and its stadium shape.
+    """
+
+    source: str = 'graph TD\n  A(["Dropped"])\n  classDef wont_doP2 fill:#5a4e6b,color:#fff\n  class A wont_doP2\n'
+
+    drawing: Text = drawDiagram(source)
+
+    # The stadium is drawn with round caps either side of the label, which the other shapes never use.
+    assert any(line.strip().startswith("(") and "Dropped" in line for line in drawing.plain.splitlines())
+
+    assert any("#5a4e6b" in str(span.style) for span in drawing.spans)
+
+
 def testDrawDiagramFitsAWidthWhenAsked(inRepo: Path) -> None:
     """
     A drawing headed for a terminal is narrowed toward its width, while one with no width to fit keeps its natural layout.
@@ -1927,6 +1973,7 @@ def testVersionShorthand(inRepo: Path, capsys: pytest.CaptureFixture[str]) -> No
         ("todo", TOKEN_STATUS),
         ("wip", TOKEN_STATUS),
         ("done", TOKEN_STATUS),
+        ("wont_do", TOKEN_STATUS),
         ("0", TOKEN_PRIORITY),
         ("99", TOKEN_PRIORITY),
         ("list", None),

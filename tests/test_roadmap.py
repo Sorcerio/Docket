@@ -11,7 +11,7 @@ import pytest
 from docket.core.roadmap import ROADMAP_TEMPLATE, Roadmap, buildRoadmap
 from docket.core.store import Store
 from docket.core.templating import readDocument
-from docket.core.ticket import Ticket
+from docket.core.ticket import STATUSES, Ticket
 
 # MARK: Constants
 
@@ -62,8 +62,12 @@ def testDocumentCarriesTheLegend(store: Store) -> None:
 
     assert "## Legend" in document
 
-    for shape in ("`[ ]`", "`{ }`", "`( )`"):
+    for shape in ("`[ ]`", "`{ }`", "`( )`", "`([ ])`"):
         assert shape in document
+
+    # Every status takes a legend row of its own, so a new one cannot arrive with its shape left unexplained.
+    for status in STATUSES:
+        assert f"| {status}" in document, f"the legend has no row for '{status}'"
 
 
 def testDocumentIsUnchangedBetweenRuns(store: Store) -> None:
@@ -128,7 +132,7 @@ def testCeilingDropsFinishedWorkAndIsReported(store: Store) -> None:
     # Finish the dependency, leaving one open ticket and one completed one.
     finished: Ticket = store.setStatus("CORE-1", "done")
 
-    assert finished.isDone
+    assert finished.isClosed
 
     roadmap: Roadmap = buildRoadmap(store, maxNodes=1)
 
