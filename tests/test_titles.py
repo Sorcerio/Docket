@@ -75,6 +75,27 @@ def testAWordCarryingItsOwnCaseOrADigitSurvives(title: str) -> None:
     assert toTitleCase(title) == title
 
 
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("the 'quoted' word", "The 'Quoted' Word"),
+        ('"hello" world', '"Hello" World'),
+        ("fix the (optional) flag", "Fix the (Optional) Flag"),
+        ("add (the) thing", "Add (the) Thing"),
+        ("add a won't do option for status", "Add a Won't Do Option for Status"),
+        ("investigate FEAT-22's title", "Investigate FEAT-22's Title"),
+        ("keep 'CLI' as typed", "Keep 'CLI' as Typed"),
+        ("a - b", "A - B"),
+    ],
+)
+def testPunctuationAroundAWordDoesNotDecideItsCase(title: str, expected: str) -> None:
+    """
+    A word is cased by its letters, so a leading quote or bracket no longer hides it from capitalization and an apostrophe inside it never starts a new word.
+    """
+
+    assert toTitleCase(title) == expected
+
+
 def testALowercaseAcronymIsNotRecognized() -> None:
     """
     An acronym typed in lowercase is indistinguishable from an ordinary word, so it is capitalized like one.

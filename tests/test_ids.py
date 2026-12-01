@@ -103,14 +103,28 @@ def testNextNumberIgnoresMalformedIds() -> None:
         ("Phase 2 map gen", "phase2MapGen"),
         ("café résumé", "cafeResume"),
         ("under_scored words", "underScoredWords"),
+        ("Add a Won't Do Option for Status", "addAWontDoOptionForStatus"),
+        ("Investigate FEAT-22's Title", "investigateFeat22sTitle"),
+        ("don't break the user's CLI", "dontBreakTheUsersCli"),
+        ("rock 'n' roll", "rockNRoll"),
+        ("the 'quoted' word", "theQuotedWord"),
     ],
 )
 def testSlugifyProducesCamelCase(title: str, expected: str) -> None:
     """
-    Ordinary titles become camelCase slugs, with accents folded onto their ASCII bases.
+    Ordinary titles become camelCase slugs, with accents folded onto their ASCII bases and apostrophes elided without splitting a word.
     """
 
     assert slugify(title) == expected
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "‘", "’", "ʼ"])
+def testSlugifyElidesEveryApostropheForm(apostrophe: str) -> None:
+    """
+    An ASCII apostrophe and its typographic forms all elide the same way, so a contraction stays one word whichever was typed.
+    """
+
+    assert slugify(f"Add a Won{apostrophe}t Do Option") == "addAWontDoOption"
 
 
 @pytest.mark.parametrize(

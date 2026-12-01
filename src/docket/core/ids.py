@@ -25,6 +25,10 @@ ID_PATTERN: re.Pattern[str] = re.compile(r"^([A-Z][A-Z0-9]*)-([1-9][0-9]*)$")
 # Every run of characters outside this set separates one slug token from the next.
 SLUG_SEPARATOR_PATTERN: re.Pattern[str] = re.compile(r"[^A-Za-z0-9]+")
 
+# Apostrophes are deleted rather than treated as separators, so a contraction or possessive like `Won't` or `FEAT-22's` stays one word instead of growing a capitalized tail.
+# The typographic forms (U+2018, U+2019, and U+02BC) are listed even though the ASCII fold would drop them anyway, so the rule does not rest on that side effect.
+SLUG_ELIDED_PATTERN: re.Pattern[str] = re.compile(r"['‘’ʼ]")
+
 # The slug is capped so a filename stays comfortably inside every filesystem's limit.
 SLUG_MAX_LENGTH: int = 48
 
@@ -193,6 +197,7 @@ def slugify(title: str) -> str:
 
     A title is untrusted input, so this works from an allowlist of characters rather than a blocklist.
     Path separators, `..`, quotes, and control characters are discarded as a consequence of that rule rather than by explicit rejection.
+    Apostrophes are the one exception, deleted outright rather than splitting, so `Won't` becomes `wont` rather than `wonT`.
 
     The slug is cut at the cap wherever that lands, mid-word included, since the id prefix is what makes the filename unique.
 
@@ -203,8 +208,11 @@ def slugify(title: str) -> str:
         The slug, or `untitled` when nothing survives.
     """
 
+    # Delete apostrophes before anything else, so the split below never sees them as a word boundary.
+    elided: str = SLUG_ELIDED_PATTERN.sub("", title)
+
     # Fold accented characters onto their ASCII bases, then drop anything still outside ASCII.
-    normalized: str = unicodedata.normalize("NFKD", title)
+    normalized: str = unicodedata.normalize("NFKD", elided)
     asciiOnly: str = normalized.encode("ascii", "ignore").decode("ascii")
 
     # Split on every run of non-alphanumeric characters, which is what makes traversal impossible by construction.
