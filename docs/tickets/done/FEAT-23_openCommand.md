@@ -1,7 +1,7 @@
 ---
 id: FEAT-23
 title: Open Command
-status: todo
+status: done
 priority: 1
 requires: []
 metadata: {}
