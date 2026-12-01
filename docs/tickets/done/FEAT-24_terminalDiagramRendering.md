@@ -1,7 +1,7 @@
 ---
 id: FEAT-24
 title: Terminal Diagram Rendering
-status: todo
+status: done
 priority: 2
 requires: []
 metadata: {}

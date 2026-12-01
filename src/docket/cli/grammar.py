@@ -306,9 +306,10 @@ def buildParser(config: Optional[Config] = None) -> argparse.ArgumentParser:
     listParser.add_argument("-m", "--priority-max", type=int, dest="priorityMax", help=f"Keep only tickets at or below this priority number. {priorityOptions}")
     listParser.add_argument("-r", "--ready", action="store_true", help="Keep only tickets whose dependencies are all done. A done ticket is never ready, so this never shows one.")
 
-    graphParser: argparse.ArgumentParser = commands.add_parser("graph", help="Render the dependency graph as mermaid source.", formatter_class=RichHelpFormatter)
+    graphParser: argparse.ArgumentParser = commands.add_parser("graph", help="Draw the dependency graph in the terminal, or render it as mermaid source.", formatter_class=RichHelpFormatter)
     addScopeArguments(graphParser, keyOptions)
-    graphParser.add_argument("-o", "--output", help="Write to a file rather than to stdout.")
+    graphParser.add_argument("-m", "--mermaid", action="store_true", help="Render mermaid source instead of drawing. This is the form for machines, being a fraction of the drawing's size and spelling out every edge.")
+    graphParser.add_argument("-o", "--output", help="Write to a file rather than to stdout, in whichever form was chosen.")
 
     keyParser: argparse.ArgumentParser = commands.add_parser("key", help="Inspect and manage the key registry.", formatter_class=RichHelpFormatter)
     keyCommands = keyParser.add_subparsers(dest="keyCommand", metavar="SUBCOMMAND")
@@ -327,7 +328,7 @@ def buildParser(config: Optional[Config] = None) -> argparse.ArgumentParser:
     docsParser: argparse.ArgumentParser = commands.add_parser("docs", help="Write a document docket ships, rendered for this repository.", formatter_class=RichHelpFormatter)
     docsCommands = docsParser.add_subparsers(dest="docsCommand", metavar="SUBCOMMAND")
 
-    # Every document reaches its reader the same way, so the destination is declared once here and inherited by each one rather than repeated per document. A document is a file by default, unlike `graph`, because it is written to be kept and read later rather than piped into something else.
+    # Every document reaches its reader the same way, so the destination is declared once here and inherited by each one rather than repeated per document. A document is a file by default, unlike `graph`, because it is written to be kept and read later rather than looked at once in the terminal or piped into something else.
     docsOutput: argparse.ArgumentParser = argparse.ArgumentParser(add_help=False)
     docsOutput.add_argument("-o", "--output", help="Write to this file instead of the one the document is named for.")
     docsOutput.add_argument("-p", "--print", dest="toPrint", action="store_true", help="Print to stdout instead of writing the file. Combined with -o/--output it does both, writing the file and printing it.")

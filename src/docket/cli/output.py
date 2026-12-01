@@ -6,17 +6,22 @@ Everything the CLI prints, and the styling decisions behind it.
 
 # MARK: Imports
 
+import codecs
+import io
 import json
 import sys
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Optional, Union
 
+import termaid
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
+from termaid.utils import fit_to_width
 
+from docket.core.mermaid import LABEL_WRAP_WIDTH
 from docket.core.ticket import Ticket
 
 # MARK: Constants
@@ -36,6 +41,16 @@ class Output:
 
     Human-facing output goes through `rich`. Machine-readable output does not, because a pipe must receive bare text with no wrapping, highlighting, or escape sequences in it.
     """
+
+    # MARK: Properties
+
+    @property
+    def terminalWidth(self) -> Optional[int]:
+        """
+        The columns stdout can show, or `None` when it is a pipe or a file and so has no width worth fitting to.
+        """
+
+        return self.console.width if self.console.is_terminal else None
 
     # MARK: Initializer
 
@@ -82,6 +97,18 @@ class Output:
         """
 
         self.raw("".join(f"{entry}\n" for entry in entries))
+
+    def diagram(self, drawing: Text) -> None:
+        """
+        Print a drawn diagram exactly as it was laid out.
+
+        Wrapping would break every line of the art at the same column and scramble it, so a drawing wider than the terminal overflows instead. `rich` keeps the colors for a terminal and drops them for a pipe or a file.
+
+        Args:
+            drawing: The drawing, as `drawDiagram` returns it.
+        """
+
+        self.console.print(drawing, soft_wrap=True)
 
     def json(self, data: Any) -> None:
         """
@@ -133,6 +160,72 @@ class Output:
 
 
 # MARK: Functions
+
+
+def useUtf8Streams() -> None:
+    """
+    Switch stdout and stderr to UTF-8 wherever they were opened with another encoding.
+
+    Windows opens a pipe or a redirect in the locale's codepage rather than UTF-8, so a drawn diagram's box characters, or any title outside that codepage, would fail to encode on the way out. A terminal and a test's capture already speak UTF-8 and are left alone, and a stream that cannot be reconfigured is left as it is.
+    """
+
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and codecs.lookup(stream.encoding).name != "utf-8":
+            stream.reconfigure(encoding="utf-8")
+
+
+def drawDiagram(source: str, width: Optional[int] = None) -> Text:
+    """
+    Draw mermaid source as character art, colored from its own class definitions.
+
+    Labels wrap at the width the source already wraps them at, so termaid does not wrap them a second time at its own narrower default.
+
+    Args:
+        source: The mermaid source to draw.
+        width: The columns to fit the drawing into, or `None` to draw it at its natural width.
+
+    Returns:
+        The drawing, whose `plain` form is the same art with no styling.
+    """
+
+    def draw(**overrides: Any) -> Text:
+        """
+        Draw the source once, with any of termaid's layout options overridden.
+
+        Args:
+            **overrides: The layout options to override.
+
+        Returns:
+            The drawing.
+        """
+
+        return termaid.render_rich(source, **{"max_label_width": LABEL_WRAP_WIDTH, **overrides})
+
+    drawing: Text = draw()
+
+    # A file or a pipe has no width to fit, so it gets the drawing as laid out.
+    if width is None:
+        return drawing
+
+    # HACK: termaid's public API always draws at the natural width. Shrinking a drawing to fit a terminal lives only in its own CLI, through `termaid.utils.fit_to_width`, which is not public API and may change shape in any release. termaid is pinned below 0.15 in `pyproject.toml` because of this call, so check its signature here before loosening that pin.
+    return fit_to_width(draw, drawing, width, plain=lambda candidate: candidate.plain)
+
+
+def plainDocument(text: Union[str, Text]) -> str:
+    """
+    Reduce rendered text to what a file holds, which is never a style.
+
+    Args:
+        text: The rendered text, or a drawing from `drawDiagram`.
+
+    Returns:
+        The text unchanged, or the drawing's plain form with no blank lines framing it, ending in a newline like every other file docket writes.
+    """
+
+    if isinstance(text, str):
+        return text
+
+    return text.plain.strip("\n") + "\n"
 
 
 def isStructured(value: Any) -> bool:

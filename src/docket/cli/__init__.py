@@ -58,7 +58,7 @@ from docket.cli.grammar import (
     rewriteIdFirst,
     tryDiscoverConfig,
 )
-from docket.cli.output import STATUS_STYLES, Output, buildContextTable, relativeToRoot
+from docket.cli.output import STATUS_STYLES, Output, buildContextTable, relativeToRoot, useUtf8Streams
 from docket.core.config import Config, discoverConfig
 from docket.core.errors import DocketError
 from docket.core.store import Store
@@ -130,6 +130,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     Returns:
         The process exit code.
     """
+
+    # Settle the encoding before anything is printed, help text included, so a pipe on Windows receives the same UTF-8 a terminal does.
+    useUtf8Streams()
 
     # Read the configuration before the parser is built, so the help text can name the keys and priorities this repository actually allows. A missing one is not fatal here, since the commands that need it say so themselves.
     config: Optional[Config] = tryDiscoverConfig()
