@@ -11,6 +11,8 @@ The document is one markdown file a repository keeps under version control, so w
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from docket.core.config import Config
+from docket.core.errors import InvalidArgumentError
 from docket.core.graph import CulledGraph, ResolvedGraph, cullGraph, resolveGraph, scopeGraph
 from docket.core.mermaid import renderGraph
 from docket.core.store import Store
@@ -67,6 +69,33 @@ def buildContext(graph: ResolvedGraph) -> dict[str, Any]:
         # The legend explains a dashed border only where one appears, since a key is the one scope that borrows from outside itself.
         "hasExternal": any(node.isExternal for node in graph.nodes.values()),
     }
+
+
+def nodeCeiling(config: Config, override: Optional[int] = None) -> int:
+    """
+    Decide how many nodes a roadmap aims for, from the configuration and an optional override for one run.
+
+    The override is held to the same rule `maxRoadmapNodes` is held to in the configuration, so a ceiling refused in the file cannot be slipped in through a flag or a tool call.
+
+    Args:
+        config: The configuration holding `maxRoadmapNodes`.
+        override: The ceiling the caller asked for instead, or `None` to use the configured one.
+
+    Returns:
+        The node count to aim for, or zero for no ceiling.
+
+    Raises:
+        InvalidArgumentError: The node ceiling {override} cannot be negative. It is a node count, and 0 means no ceiling.
+    """
+
+    if override is None:
+        return config.maxRoadmapNodes
+
+    # A negative ceiling would quietly mean no ceiling, which is not what anyone typing one meant.
+    if override < 0:
+        raise InvalidArgumentError(f"The node ceiling {override} cannot be negative. It is a node count, and 0 means no ceiling.")
+
+    return override
 
 
 def buildRoadmap(store: Store, ticketId: Optional[str] = None, key: Optional[str] = None, status: Optional[str] = None, maxNodes: int = 0) -> Roadmap:

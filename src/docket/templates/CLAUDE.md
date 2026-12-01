@@ -76,7 +76,7 @@ A dependent of a `wont_do` ticket is unblocked by it, exactly as by a `done` one
 
 ## Tickets written outside this repository
 
-Docket ships a second document, written by `docket docs handoff`, for a chat system that has no access to this repository and has to write ticket files by hand.
+Docket ships a second document, written by the `docs_handoff` tool or `docket docs handoff`, for a chat system that has no access to this repository and has to write ticket files by hand.
 
 Its rules are deliberately the opposite of the ones above, because its reader has no tools to call. Do not follow it here. A file produced that way is an ordinary ticket the moment it lands, so `validate` is what confirms it and the tools above are what change it afterwards.
 
@@ -97,13 +97,17 @@ A word carrying an uppercase letter past its first character, or a digit anywher
 | Check a ticket can be worked on | `check_ready` |
 | Create a ticket | `create_ticket` |
 | See the dependency graph | `graph` |
+| Regenerate an existing `roadmap.md` | `docs_roadmap` |
+| Write the offsite authoring brief | `docs_handoff`, when the user asks for it |
 | See valid keys | `list_keys` |
 | Add a new key | `add_key`, after asking the user |
 | Check the set is sound | `validate` |
 
 ## The committed roadmap
 
-This repository may keep a `roadmap.md`, which is the dependency graph as a diagram a reader can open on the repository page. It is generated, so never edit it by hand. Regenerate it with `docket docs roadmap` from a terminal, which is a command rather than a tool because it writes a file outside the ticket directories.
+This repository may keep a `roadmap.md`, which is the dependency graph as a diagram a reader can open on the repository page. It is generated, so never edit it by hand. Regenerate it with the `docs_roadmap` tool, which writes it at the repository root.
+
+When the repository already keeps a `roadmap.md` and you have changed tickets, call `docs_roadmap` so the committed picture matches them. When it keeps none, do not create one unless the user asks. If the repository keeps it somewhere other than the root, pass that path as `output`, which must stay inside the repository. Pass `return_document` to read the document without writing it.
 
 The `graph` tool is what you call to see the same graph for yourself. It is the roadmap without the wrapper, and calling it changes nothing.
 

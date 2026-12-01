@@ -17,6 +17,8 @@ import pytest
 from mcp.types import CallToolResult
 
 from docket import server
+from docket.core.handoff import HANDOFF_FILENAME
+from docket.core.roadmap import ROADMAP_FILENAME
 from docket.core.ticket import CLOSED_STATUSES, STATUSES
 
 # MARK: Fixtures
@@ -104,11 +106,11 @@ def testEveryHandlerIsAsync() -> None:
 
 def testEveryDocumentedToolIsRegistered() -> None:
     """
-    The surface is exactly the eleven tools the design specifies, no more and no fewer.
+    The surface is exactly the thirteen tools the design specifies, no more and no fewer.
     """
 
     assert sorted(toolNames()) == sorted(
-        ["list_tickets", "read_ticket", "check_ready", "create_ticket", "update_ticket", "set_metadata", "set_status", "graph", "list_keys", "add_key", "validate"]
+        ["list_tickets", "read_ticket", "check_ready", "create_ticket", "update_ticket", "set_metadata", "set_status", "graph", "docs_roadmap", "docs_handoff", "list_keys", "add_key", "validate"]
     )
 
 
@@ -151,7 +153,7 @@ def testCreateTicketDescriptionDirectsTheAgentToListKeys() -> None:
     assert "AskUserQuestion" in createTicket.description
 
 
-@pytest.mark.parametrize("toolName", ["list_tickets", "set_status", "graph"])
+@pytest.mark.parametrize("toolName", ["list_tickets", "set_status", "graph", "docs_roadmap"])
 def testStatusParametersNameEveryStatus(toolName: str) -> None:
     """
     The descriptions spell the vocabulary out by hand, so this is what stops a new status arriving without an agent being told it exists.
@@ -597,6 +599,245 @@ def testGraphRejectsAnUnknownStatus(inRepo: Path) -> None:
         callTool("graph", {"status": "blocked"})
 
     assert "blocked" in str(excInfo.value)
+
+
+def testGraphRejectsAnUnregisteredKey(inRepo: Path) -> None:
+    """
+    Scoping to a key nobody registered would draw an empty graph, which reads as an answer rather than the typo it is, so the server refuses it exactly as the CLI does.
+    """
+
+    callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
+
+    with pytest.raises(Exception) as excInfo:
+        callTool("graph", {"key": "NOPE"})
+
+    assert "is not registered" in str(excInfo.value)
+
+
+def testGraphRejectsSeveralScopes(inRepo: Path) -> None:
+    """
+    The scopes are exclusive, so a second one is refused rather than silently ignored.
+    """
+
+    callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
+
+    with pytest.raises(Exception) as excInfo:
+        callTool("graph", {"id": "CORE-1", "key": "CORE"})
+
+    assert "not several" in str(excInfo.value)
+
+
+def testDocsRoadmapWritesTheFileAtTheRepositoryRoot(inRepo: Path) -> None:
+    """
+    The roadmap is written where it is committed, and the text stays out of the payload unless asked for, since the file is the point.
+    """
+
+    callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
+
+    payload = callTool("docs_roadmap")
+
+    target: Path = inRepo / ROADMAP_FILENAME
+
+    assert payload == {"path": str(target), "dropped": 0}
+    assert "CORE-1" in target.read_text(encoding="utf-8")
+
+
+def testDocsRoadmapReturnsTheDocumentWithoutWritingIt(inRepo: Path) -> None:
+    """
+    Asking for the document alone mirrors the CLI's print, which replaces the file rather than adding to it.
+    """
+
+    callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
+
+    payload = callTool("docs_roadmap", {"return_document": True})
+
+    assert payload["path"] is None
+    assert payload["document"].startswith("# Roadmap\n")
+    assert not (inRepo / ROADMAP_FILENAME).exists()
+
+
+def testDocsRoadmapWritesAndReturnsWhenBothAreAsked(inRepo: Path) -> None:
+    """
+    A named destination with the document requested does both, and a relative destination is read against the repository root.
+    """
+
+    callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
+
+    payload = callTool("docs_roadmap", {"output": "docs/plan.md", "return_document": True})
+
+    target: Path = (inRepo / "docs" / "plan.md").resolve()
+
+    assert payload["path"] == str(target)
+    assert target.read_text(encoding="utf-8") == payload["document"]
+    assert not (inRepo / ROADMAP_FILENAME).exists()
+
+
+def testDocsRoadmapReadsARelativeOutputAgainstTheRepositoryRoot(inRepo: Path) -> None:
+    """
+    A server's working directory is an accident of how it was launched, so a relative destination means the same file wherever that is.
+    """
+
+    callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
+    (inRepo / "nested").mkdir()
+
+    os.chdir(inRepo / "nested")
+    payload = callTool("docs_roadmap", {"output": "plan.md"})
+
+    assert payload["path"] == str((inRepo / "plan.md").resolve())
+    assert not (inRepo / "nested" / "plan.md").exists()
+
+
+@pytest.mark.parametrize("tool", ["docs_roadmap", "docs_handoff"])
+def testDocsRefuseATraversalOutOfTheRepository(inRepo: Path, tool: str) -> None:
+    """
+    A `..` segment is judged by where it lands, so it cannot step out of the repository under a spelling that looks contained.
+
+    tool: The document tool under test.
+    """
+
+    with pytest.raises(Exception) as excInfo:
+        callTool(tool, {"output": "../escaped.md"})
+
+    assert "outside the repository" in str(excInfo.value)
+    assert not (inRepo.parent / "escaped.md").exists()
+
+
+@pytest.mark.parametrize("tool", ["docs_roadmap", "docs_handoff"])
+def testDocsRefuseAnAbsolutePathOutsideTheRepository(inRepo: Path, tmp_path_factory: pytest.TempPathFactory, tool: str) -> None:
+    """
+    An absolute destination is held to the same boundary as a relative one, since the boundary is the whole point.
+
+    tool: The document tool under test.
+    """
+
+    target: Path = tmp_path_factory.mktemp("elsewhere") / "escaped.md"
+
+    with pytest.raises(Exception) as excInfo:
+        callTool(tool, {"output": str(target)})
+
+    assert "outside the repository" in str(excInfo.value)
+    assert not target.exists()
+
+
+def testDocsRoadmapAcceptsAnAbsolutePathInsideTheRepository(inRepo: Path) -> None:
+    """
+    The boundary is the repository, not the spelling, so an absolute path inside it is as welcome as a relative one.
+    """
+
+    target: Path = inRepo / "docs" / "plan.md"
+
+    payload = callTool("docs_roadmap", {"output": str(target)})
+
+    assert payload["path"] == str(target.resolve())
+    assert target.is_file()
+
+
+def testDocsRoadmapRefusesADirectory(inRepo: Path) -> None:
+    """
+    A destination that is a directory arrives as a tool error naming the parameter, rather than as a filesystem failure.
+    """
+
+    (inRepo / "docs").mkdir(exist_ok=True)
+
+    with pytest.raises(Exception) as excInfo:
+        callTool("docs_roadmap", {"output": "docs"})
+
+    assert "output path" in str(excInfo.value)
+    assert "is a directory" in str(excInfo.value)
+
+
+def testDocsRoadmapScopes(inRepo: Path) -> None:
+    """
+    The roadmap takes the same scopes as the graph, and names the one it was given in its heading.
+    """
+
+    callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
+    callTool("create_ticket", {"key": "GEN", "title": "Unrelated"})
+
+    payload = callTool("docs_roadmap", {"key": "GEN", "return_document": True})
+
+    assert payload["document"].startswith("# Roadmap: GEN\n")
+    assert "GEN-1" in payload["document"]
+    assert "CORE-1" not in payload["document"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({"key": "NOPE"}, "is not registered"),
+        ({"status": "blocked"}, "blocked"),
+        ({"id": "CORE-1", "status": "todo"}, "not several"),
+        ({"max_nodes": -1}, "cannot be negative"),
+    ],
+)
+def testDocsRoadmapRefusesAnUnreadableRequest(inRepo: Path, arguments: dict[str, Any], message: str) -> None:
+    """
+    Each of these would otherwise write a document answering a question nobody asked, so each is refused before anything is written.
+
+    arguments: The arguments under test.
+    message: What the refusal must say.
+    """
+
+    with pytest.raises(Exception) as excInfo:
+        callTool("docs_roadmap", arguments)
+
+    assert message in str(excInfo.value)
+    assert not (inRepo / ROADMAP_FILENAME).exists()
+
+
+def testDocsRoadmapReportsWhatTheCeilingDropped(inRepo: Path) -> None:
+    """
+    The document says nothing about the omission, so the payload is the only place an agent learns the diagram is not the whole graph.
+    """
+
+    callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
+    callTool("create_ticket", {"key": "CORE", "title": "Second"})
+    callTool("set_status", {"id": "CORE-1", "status": "done"})
+
+    payload = callTool("docs_roadmap", {"max_nodes": 1, "return_document": True})
+
+    assert payload["dropped"] == 1
+    assert "CORE-2" in payload["document"]
+    assert "CORE-1" not in payload["document"]
+
+
+def testDocsHandoffWritesTheBriefAtTheRepositoryRoot(inRepo: Path) -> None:
+    """
+    The brief lands where the CLI puts it, and names the next free id so its reader cannot collide with a ticket that exists.
+    """
+
+    callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
+
+    payload = callTool("docs_handoff")
+
+    target: Path = inRepo / HANDOFF_FILENAME
+
+    assert payload == {"path": str(target)}
+    assert "CORE-2" in target.read_text(encoding="utf-8")
+
+
+def testDocsHandoffReturnsTheDocumentWithoutWritingIt(inRepo: Path) -> None:
+    """
+    Asking for the document alone writes nothing, the same as roadmap.
+    """
+
+    payload = callTool("docs_handoff", {"return_document": True})
+
+    assert payload["path"] is None
+    assert payload["document"]
+    assert not (inRepo / HANDOFF_FILENAME).exists()
+
+
+def testServerInstructionsKeepTheRoadmapGenerated() -> None:
+    """
+    An agent reads the instructions before anything else, so they are where it learns the roadmap is regenerated by a tool and never created unasked.
+    """
+
+    instructions: str = server.SERVER_INSTRUCTIONS
+
+    assert "docs_roadmap" in instructions
+    assert "never edit it by hand" in instructions
+    assert "Never create one the user did not ask for" in instructions
 
 
 def testListKeysReturnsEveryRegisteredKey(inRepo: Path) -> None:

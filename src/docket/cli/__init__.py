@@ -28,9 +28,7 @@ from docket.cli.commands import (
     commandStatus,
     commandTicket,
     commandValidate,
-    documentPath,
     emitDocument,
-    requireScopeKey,
 )
 from docket.cli.grammar import (
     ACCESSORS,
@@ -104,13 +102,11 @@ __all__: list[str] = [
     "describeKeys",
     "describePriorities",
     "dispatch",
-    "documentPath",
     "emitDocument",
     "main",
     "parseEditIdList",
     "parseIdList",
     "relativeToRoot",
-    "requireScopeKey",
     "resolveGraphScope",
     "resolveListFilters",
     "rewriteIdFirst",

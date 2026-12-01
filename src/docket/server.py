@@ -26,16 +26,21 @@ A timeout surfaces as `LockTimeoutError`, which leaves this module through the s
 
 import json
 import sys
+from pathlib import Path
 from typing import Any, Optional
 
 from mcp.server import MCPServer
 
 from docket import __version__
 from docket.core.config import Config, discoverConfig
-from docket.core.graph import Readiness, ResolvedGraph, dependencyContext, resolveGraph, scopeGraph, ticketReadiness
+from docket.core.graph import Readiness, ResolvedGraph, dependencyContext, requireKnownScope, resolveGraph, scopeGraph, ticketReadiness
+from docket.core.handoff import HANDOFF_FILENAME, renderHandoff
+from docket.core.inputs import requireInsideRoot
 from docket.core.mermaid import renderGraph
+from docket.core.roadmap import ROADMAP_FILENAME, Roadmap, buildRoadmap, nodeCeiling
 from docket.core.store import Store, TicketResult, TicketSet
-from docket.core.ticket import Ticket, requireKnownStatus
+from docket.core.templating import documentPath, writeDocument
+from docket.core.ticket import Ticket
 from docket.core.validate import ValidationReport, validate
 
 # MARK: Constants
@@ -60,7 +65,12 @@ Dependencies are stored in one direction only. A ticket declares `requires`, and
 Whether a ticket can be worked on now is `check_ready`, and reading it off a status list yourself is not. The rule lives in one place so that every caller gets the same answer.
 
 Keys are closed. Call `list_keys` before `create_ticket`. When no existing key fits, ask the user with `AskUserQuestion` whether to add one, and call `add_key` only once they agree.
+
+A `roadmap.md` at the repository root is generated from the tickets, so never edit it by hand. When the repository already keeps one and you have changed tickets, regenerate it with `docs_roadmap`. Never create one the user did not ask for.
 """
+
+# What the server calls a document's destination in an error message, matching the parameter the agent passed.
+OUTPUT_PARAMETER: str = "output path"
 
 # MARK: Server
 
@@ -238,6 +248,8 @@ async def graphTool(id: Optional[str] = None, key: Optional[str] = None, status:
 
     Arrows point from a dependency to what depends on it, so an arrow reads as "must happen before". With no argument the whole set is rendered.
 
+    The three scopes are exclusive, so pass at most one. An unregistered key or an unknown status is refused rather than answered with an empty graph.
+
     Args:
         id: Scope to one ticket's transitive ancestors and descendants.
         key: Scope to one key, plus its immediate cross-key neighbors, which are marked so the boundary is visible.
@@ -246,10 +258,65 @@ async def graphTool(id: Optional[str] = None, key: Optional[str] = None, status:
 
     store: Store = _store()
 
-    # The CLI has `choices` to reject a status nobody uses, and without the same check here an unreadable one would render an empty graph that reads as an answer.
-    graph: ResolvedGraph = scopeGraph(resolveGraph(store.loadAll()), id, key, None if status is None else requireKnownStatus(status))
+    # An unreadable scope would render an empty graph that reads as an answer, so it is refused by the same check the CLI makes.
+    requireKnownScope(store.config, id, key, status)
+
+    graph: ResolvedGraph = scopeGraph(resolveGraph(store.loadAll()), id, key, status)
 
     return _json({"scope": graph.scope, "nodeCount": len(graph), "mermaid": renderGraph(graph)})
+
+
+@mcp.tool(name="docs_roadmap")
+async def docsRoadmap(
+    id: Optional[str] = None,
+    key: Optional[str] = None,
+    status: Optional[str] = None,
+    max_nodes: Optional[int] = None,
+    output: Optional[str] = None,
+    return_document: bool = False,
+) -> str:
+    """
+    Regenerate the committable roadmap, the dependency graph as a markdown document wrapping a mermaid diagram.
+
+    Writes `roadmap.md` at the repository root by default. The file is generated, so regenerate it here rather than editing it by hand. Call this when the repository already keeps a roadmap and tickets have changed, and do not create one the user did not ask for. Call `graph` instead to see the graph for yourself without writing anything.
+
+    Past the node ceiling the closed tickets, done or wont_do, furthest from the work still open are dropped, and open tickets are never dropped. `dropped` says how many went, since the document itself does not.
+
+    The three scopes are exclusive, so pass at most one.
+
+    Args:
+        id: Scope to one ticket's transitive ancestors and descendants.
+        key: Scope to one key, plus its immediate cross-key neighbors.
+        status: Scope to the tickets with this status alone, one of todo, wip, done, wont_do.
+        max_nodes: How many nodes to aim for, overriding the repository's configured ceiling for this call. 0 means no ceiling. Cannot be negative.
+        output: Write here instead of `roadmap.md`. A relative path is read against the repository root, and a path outside the repository is refused.
+        return_document: Return the rendered document in `document`. Without `output` this writes no file and only returns the text. With `output` it does both.
+    """
+
+    store: Store = _store()
+
+    requireKnownScope(store.config, id, key, status)
+
+    roadmap: Roadmap = buildRoadmap(store, ticketId=id, key=key, status=status, maxNodes=nodeCeiling(store.config, max_nodes))
+
+    return _emitDocument(store.config, roadmap.document, ROADMAP_FILENAME, output, return_document, dropped=roadmap.dropped)
+
+
+@mcp.tool(name="docs_handoff")
+async def docsHandoff(output: Optional[str] = None, return_document: bool = False) -> str:
+    """
+    Write the brief that teaches a chat system with no access to this repository how to write tickets for it by hand.
+
+    Writes `handoff.md` at the repository root by default. The brief carries the registered keys and the next free id under each, so it is only correct for the tickets as they stand when it is written. Its rules are for that offsite reader and deliberately the opposite of yours, so do not follow it here.
+
+    Args:
+        output: Write here instead of `handoff.md`. A relative path is read against the repository root, and a path outside the repository is refused.
+        return_document: Return the rendered document in `document`. Without `output` this writes no file and only returns the text. With `output` it does both.
+    """
+
+    store: Store = _store()
+
+    return _emitDocument(store.config, renderHandoff(store), HANDOFF_FILENAME, output, return_document)
 
 
 @mcp.tool(name="list_keys")
@@ -341,6 +408,38 @@ def _store() -> Store:
     """
 
     return Store(_config())
+
+
+def _emitDocument(config: Config, text: str, filename: str, output: Optional[str], returnDocument: bool, **fields: Any) -> str:
+    """
+    Write a rendered document where it belongs and describe the result for the model.
+
+    The destination rule is the one the CLI follows, with one addition the CLI deliberately lacks: a named destination is read against the repository root and must stay inside it, because a server's working directory is an accident of how it was launched.
+
+    Args:
+        config: The configuration governing the repository.
+        text: The rendered document.
+        filename: What the document is called at its prescribed destination.
+        output: The destination the model named, or `None` for the prescribed one.
+        returnDocument: Whether to return the text, which alone also means writing nothing.
+        **fields: Anything else the payload reports, placed between the path and the document.
+
+    Returns:
+        The encoded payload.
+    """
+
+    # Confine the named destination before the shared rule sees it, so the rule itself stays the same for a terminal user who may write anywhere.
+    destination: Optional[str] = None if output is None else str(requireInsideRoot(output, config.repoRoot, OUTPUT_PARAMETER))
+
+    written: Optional[Path] = writeDocument(text, destination, OUTPUT_PARAMETER, documentPath(config, filename), returnDocument)
+
+    payload: dict[str, Any] = {"path": None if written is None else str(written), **fields}
+
+    # The text is returned only on request, since the file is usually the point and an agent pays for every token of a document it did not ask to read.
+    if returnDocument:
+        payload["document"] = text
+
+    return _json(payload)
 
 
 def _json(payload: Any) -> str:

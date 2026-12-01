@@ -11,9 +11,11 @@ This produces a resolved structure and nothing else. Rendering lives in `mermaid
 from dataclasses import dataclass, field, replace
 from typing import Iterable, Optional
 
+from docket.core.config import Config
+from docket.core.errors import ConflictingArgumentsError
 from docket.core.ids import parseId
 from docket.core.store import TicketSet
-from docket.core.ticket import Ticket, isClosedStatus
+from docket.core.ticket import Ticket, isClosedStatus, requireKnownStatus
 
 # MARK: Classes
 
@@ -282,7 +284,7 @@ def scopeGraph(graph: ResolvedGraph, ticketId: Optional[str] = None, key: Option
     """
     Apply whichever of the three scopes was asked for, and return the graph untouched when none was.
 
-    The three remain exclusive, so the first one set is the one that applies and a caller passing two has already been refused by the grammar that read them. Checking that a key is registered or that a status is spelled correctly belongs to the caller, since the CLI and the server learn those from different places and report them differently.
+    The three remain exclusive, so the first one set is the one that applies and a caller passing two has already been refused by `requireKnownScope`. Checking the scope is left to that function rather than done here, since a caller may want the refusal before it pays for loading the tickets.
 
     Args:
         graph: The graph to scope.
@@ -304,6 +306,35 @@ def scopeGraph(graph: ResolvedGraph, ticketId: Optional[str] = None, key: Option
         return subgraphForStatus(graph, status)
 
     return graph
+
+
+def requireKnownScope(config: Config, ticketId: Optional[str] = None, key: Optional[str] = None, status: Optional[str] = None) -> None:
+    """
+    Refuse a graph scope that would draw an answer to a question nobody asked.
+
+    Scoping to an unknown key or an unknown status would draw an empty graph, which reads as an answer rather than as the typo it is. Naming more than one scope would quietly apply only the first, since `scopeGraph` takes them as exclusive. Every surface that scopes a graph checks it here, so none of them can draw a graph another would refuse.
+
+    Args:
+        config: The configuration holding the key registry.
+        ticketId: The ticket the scope named, or `None`.
+        key: The key the scope named, or `None`.
+        status: The status the scope named, or `None`.
+
+    Raises:
+        ConflictingArgumentsError: Scope the graph by one of id, key, or status, not several.
+        UnknownKeyError: Key '{key}' is not registered. Known keys: {known}. Ask the user whether to add a new one, then call add_key.
+        InvalidStatusError: Status '{status}' is not one of {', '.join(STATUSES)}.
+    """
+
+    # The scopes are exclusive, so a second one would be silently ignored rather than applied.
+    if sum(scope is not None for scope in (ticketId, key, status)) > 1:
+        raise ConflictingArgumentsError("Scope the graph by one of id, key, or status, not several.")
+
+    if key is not None:
+        config.requireKnownKey(key)
+
+    if status is not None:
+        requireKnownStatus(status)
 
 
 def cullGraph(graph: ResolvedGraph, maxNodes: int) -> CulledGraph:
