@@ -90,6 +90,7 @@ docket CORE-14 show --plain  # the same content as bare text, body left raw
 docket CORE-14 done    # todo, wip, done, or wont_do. The file follows
 docket CORE-14 set [-t TEXT] [-p N] [-r A,B|none] [-ra A,B] [-rr A,B]
 docket CORE-14 meta [KEY [VALUE]] [-c]
+docket CORE-14 open    # edit the file in $VISUAL, then $EDITOR, else notepad or vi
 ```
 
 Every frontmatter field has an accessor that prints the value and nothing else, for a pipe:
@@ -112,7 +113,7 @@ JSON is highlighted in a terminal and plain when piped, so `docket CORE-14 meta 
 Everything else works on the set:
 
 ```bash
-docket new CORE "Skirmish setup" [-r CORE-9,GEN-3] [-p 1] [-b TEXT]
+docket new CORE "Skirmish setup" [-r CORE-9,GEN-3] [-p 1] [-b TEXT] [-e]
 docket list [-s todo] [-k CORE] [-m 2] [-r]
 docket graph [-i CORE-14 | -k GEN | -s todo] [-m] [-o FILE]
 docket key list | add KEY "desc" [-r TEXT] | remove KEY
@@ -126,6 +127,8 @@ docket docs roadmap [CORE-14 | GEN | todo] [-m N] [-p] [-o FILE]
 `docket graph` draws the dependency graph right in the terminal, colored by status and priority and narrowed to fit the window where it can. `-m/--mermaid` prints the mermaid source instead, which is the form to pipe or hand to an agent, since it is a fraction of the drawing's size and spells out every edge. `-o` writes whichever form you chose, with a drawing written as plain text.
 
 `docket docs roadmap` is the committable picture of the graph: a markdown file wrapping a mermaid diagram, plus the legend a renderer that ignores styling would otherwise leave you without. Past `maxRoadmapNodes` it drops the closed tickets furthest from the work still open, and never drops an open ticket, so the diagram stays readable without losing what is ahead.
+
+`open` waits for the editor to close, then warns if the edit broke a rule `docket validate` checks. An editor string can carry arguments, as in `code --wait`. `new -e` opens the ticket it just created the same way.
 
 `-r` replaces the dependency list. `-ra` and `-rr` edit the one already there. Both in one call is refused.
 

@@ -41,10 +41,10 @@ CONSOLE_WIDTH: str = "400" # Avoids word wraps
 # What the stand-in editor appends to the file it is handed, so a test can tell the editor really reached it.
 EDITED_MARKER: str = "Edited by the stand-in editor."
 
-# The stand-in editor itself. It appends the marker to the file named last and exits with the status named first, which is everything a test needs from an editor without one ever waiting on a person.
+# The stand-in editor itself. It exits with the status named first, and either appends the marker to the file named last or, told to wipe it, replaces the whole file with the marker. That is everything a test needs from an editor without one ever waiting on a person.
 FAKE_EDITOR_SOURCE: str = f"""import sys
 
-with open(sys.argv[-1], "a", encoding="utf-8") as handle:
+with open(sys.argv[-1], "w" if sys.argv[2] == "wipe" else "a", encoding="utf-8") as handle:
     handle.write({EDITED_MARKER!r} + "\\n")
 
 sys.exit(int(sys.argv[1]))
@@ -116,7 +116,7 @@ def store(config: Config) -> Store:
 
 
 @pytest.fixture
-def fakeEditor(tmp_path: Path) -> Callable[[int], str]:
+def fakeEditor(tmp_path: Path) -> Callable[..., str]:
     """
     Write a stand-in editor and build the editor strings that launch it.
 
@@ -124,13 +124,13 @@ def fakeEditor(tmp_path: Path) -> Callable[[int], str]:
 
     tmp_path: The pytest-provided temporary directory.
 
-    Returns a function taking the exit status the editor should report and returning the editor string for `$EDITOR`.
+    Returns a function taking the exit status the editor should report and whether it should wipe the file, and returning the editor string for `$EDITOR`.
     """
 
     script: Path = tmp_path / "fakeEditor.py"
     script.write_text(FAKE_EDITOR_SOURCE, encoding="utf-8")
 
-    def build(exitCode: int = 0) -> str:
-        return f'"{sys.executable}" "{script}" {exitCode}'
+    def build(exitCode: int = 0, wipe: bool = False) -> str:
+        return f'"{sys.executable}" "{script}" {exitCode} {"wipe" if wipe else "append"}'
 
     return build

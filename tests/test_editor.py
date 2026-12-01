@@ -127,7 +127,7 @@ def testAnEditorOfOnlyQuotesIsRefused(isWindows: bool) -> None:
     assert "names no command" in str(raised.value)
 
 
-def testTheEditorReceivesTheFileAndIsWaitedOn(tmp_path: Path, fakeEditor: Callable[[int], str]) -> None:
+def testTheEditorReceivesTheFileAndIsWaitedOn(tmp_path: Path, fakeEditor: Callable[..., str]) -> None:
     """
     The file is handed to the editor last, after the editor's own arguments, and the call returns only once the editor has finished with it.
     """
@@ -152,7 +152,7 @@ def testAMissingEditorIsNamed(tmp_path: Path) -> None:
     assert "$VISUAL" in str(raised.value)
 
 
-def testAFailingEditorIsReported(tmp_path: Path, fakeEditor: Callable[[int], str]) -> None:
+def testAFailingEditorIsReported(tmp_path: Path, fakeEditor: Callable[..., str]) -> None:
     """
     An editor reporting a failure is not quietly taken as a finished edit.
     """

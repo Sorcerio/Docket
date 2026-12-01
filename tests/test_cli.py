@@ -11,7 +11,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional
 
 import pytest
 from rich.text import Text
@@ -46,6 +46,8 @@ from docket.core.roadmap import ROADMAP_FILENAME
 from docket.core.store import Store
 from docket.core.ticket import CANONICAL_FIELDS, STATUSES
 
+from conftest import EDITED_MARKER
+
 # MARK: Fixtures
 
 
@@ -68,6 +70,19 @@ def inRepo(repoDir: Path) -> Iterator[Path]:
 
 
 # MARK: Functions
+
+
+def _useEditor(monkeypatch: pytest.MonkeyPatch, editor: str) -> None:
+    """
+    Point the CLI at an editor through `EDITOR`, clearing any `VISUAL` the machine running the suite would otherwise put first.
+
+    Args:
+        monkeypatch: The pytest-provided environment patcher.
+        editor: The editor string to use.
+    """
+
+    monkeypatch.delenv("VISUAL", raising=False)
+    monkeypatch.setenv("EDITOR", editor)
 
 
 def _maxLineWidth(text: str) -> int:
@@ -2114,3 +2129,155 @@ def testIdListParsingRejectsTheSentinelMixedWithIds() -> None:
 
     with pytest.raises(InvalidIdError):
         parseIdList("CORE-9,none")
+
+
+def testOpenHandsTheTicketToTheEditor(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+    """
+    Opening a ticket hands its own file to the editor, and a clean edit says nothing at all.
+    """
+
+    main(["new", "CORE", "Skirmish Setup"])
+    capsys.readouterr()
+    _useEditor(monkeypatch, fakeEditor())
+
+    assert main(["CORE-1", "open"]) == EXIT_OK
+
+    assert EDITED_MARKER in (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
+    assert capsys.readouterr().err == ""
+
+
+def testOpenFindsADoneTicket(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+    """
+    The file is opened wherever its status put it, rather than where a fresh ticket would land.
+    """
+
+    main(["new", "CORE", "Skirmish Setup"])
+    main(["CORE-1", "done"])
+    capsys.readouterr()
+    _useEditor(monkeypatch, fakeEditor())
+
+    assert main(["CORE-1", "open"]) == EXIT_OK
+
+    assert EDITED_MARKER in (inRepo / "docs" / "tickets" / "done" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
+
+
+def testOpenOnAnUnknownIdFailsWithoutLaunching(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+    """
+    A ticket that does not exist is refused before any editor is started.
+    """
+
+    _useEditor(monkeypatch, fakeEditor())
+
+    assert main(["CORE-99", "open"]) == EXIT_USAGE
+
+    assert "CORE-99" in capsys.readouterr().err
+    assert not list((inRepo / "docs" / "tickets").rglob("*.md"))
+
+
+def testOpenReportsAMissingEditor(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    An editor that cannot be found is a usage error naming it, rather than a traceback.
+    """
+
+    main(["new", "CORE", "Skirmish Setup"])
+    capsys.readouterr()
+    _useEditor(monkeypatch, "docket-no-such-editor")
+
+    assert main(["CORE-1", "open"]) == EXIT_USAGE
+
+    assert "docket-no-such-editor" in capsys.readouterr().err
+
+
+def testOpenReportsAFailingEditor(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+    """
+    An editor that reports a failure fails the command too.
+    """
+
+    main(["new", "CORE", "Skirmish Setup"])
+    capsys.readouterr()
+    _useEditor(monkeypatch, fakeEditor(3))
+
+    assert main(["CORE-1", "open"]) == EXIT_USAGE
+
+    assert "status 3" in capsys.readouterr().err
+
+
+def testOpenWarnsWhenTheEditBreaksTheTicket(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+    """
+    A hand edit may break a rule, so it is warned about and pointed at `validate` rather than failed.
+    """
+
+    main(["new", "CORE", "Skirmish Setup"])
+    capsys.readouterr()
+    _useEditor(monkeypatch, fakeEditor(wipe=True))
+
+    assert main(["CORE-1", "open"]) == EXIT_OK
+
+    err: str = capsys.readouterr().err
+
+    assert "CORE-1_skirmishSetup.md" in err
+    assert "docket validate" in err
+
+
+def testOpenIsOnlyReachedThroughTheId(inRepo: Path) -> None:
+    """
+    Opening is a ticket command like every other, so the flat spelling is refused rather than kept as a second way to say it.
+    """
+
+    with pytest.raises(SystemExit) as excInfo:
+        main(["open", "CORE-1"])
+
+    assert excInfo.value.code == EXIT_USAGE
+
+
+def testNewWithEditOpensTheCreatedTicket(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+    """
+    The flag opens the file creation just wrote, after reporting where it landed.
+    """
+
+    _useEditor(monkeypatch, fakeEditor())
+
+    assert main(["new", "CORE", "Skirmish Setup", "-e"]) == EXIT_OK
+
+    assert "CORE-1" in capsys.readouterr().out
+    assert EDITED_MARKER in (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
+
+
+def testNewWithoutEditLaunchesNothing(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+    """
+    Creating a ticket opens nothing unless asked to.
+    """
+
+    _useEditor(monkeypatch, fakeEditor())
+
+    assert main(["new", "CORE", "Skirmish Setup"]) == EXIT_OK
+
+    assert EDITED_MARKER not in (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").read_text(encoding="utf-8")
+
+
+def testNewWithEditOpensNothingWhenCreationFails(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    A ticket that was never created is never opened, so a broken editor is never even reached.
+    """
+
+    _useEditor(monkeypatch, "docket-no-such-editor")
+
+    assert main(["new", "NOPE", "Orphan", "--edit"]) == EXIT_USAGE
+
+    assert "docket-no-such-editor" not in capsys.readouterr().err
+
+
+def testNewWithEditKeepsTheTicketWhenTheEditorFails(inRepo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fakeEditor: Callable[..., str]) -> None:
+    """
+    The ticket was created before the editor failed, so it stays, its creation is still reported, and the failed edit still fails the command.
+    """
+
+    _useEditor(monkeypatch, fakeEditor(3))
+
+    assert main(["new", "CORE", "Skirmish Setup", "-e"]) == EXIT_USAGE
+
+    captured = capsys.readouterr()
+
+    assert "CORE-1" in captured.out
+    assert "status 3" in captured.err
+    assert (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").is_file()

@@ -15,7 +15,8 @@ from typing import Callable, Optional, Union
 from rich.table import Table
 from rich.text import Text
 
-from docket.cli.grammar import ACCESSORS, EXIT_INVALID, EXIT_OK, EXIT_USAGE, OUTPUT_ARGUMENT, parseEditIdList, parseIdList, resolveGraphScope, resolveListFilters
+from docket.cli.editor import openInEditor
+from docket.cli.grammar import ACCESSORS, EXIT_INVALID, EXIT_OK, EXIT_USAGE, OUTPUT_ARGUMENT, PROGRAM_NAME, parseEditIdList, parseIdList, resolveGraphScope, resolveListFilters
 from docket.cli.output import STATUS_STYLES, Output, buildContextTable, buildTicketBody, buildTicketPanel, drawDiagram, plainDocument, plainTicket, relativeToRoot
 from docket.core.config import Config, discoverConfig
 from docket.core.deploy import DeployReport, deploy, upgrade
@@ -26,7 +27,7 @@ from docket.core.mermaid import renderGraph
 from docket.core.roadmap import ROADMAP_FILENAME, Roadmap, buildRoadmap
 from docket.core.store import Store, TicketResult, TicketSet
 from docket.core.ticket import STATUSES, Ticket
-from docket.core.validate import SEVERITY_ERROR, ValidationReport, validate
+from docket.core.validate import SEVERITY_ERROR, Finding, ValidationReport, validate
 
 # MARK: Constants
 
@@ -73,6 +74,7 @@ def commandTicket(args: argparse.Namespace, store: Store, output: Output) -> int
         "show": commandShow,
         "set": commandSet,
         "meta": commandMeta,
+        "open": commandOpen,
     }
 
     return handlers[args.ticketCommand](args, store, output)
@@ -104,6 +106,10 @@ def commandNew(args: argparse.Namespace, store: Store, output: Output) -> int:
         output.warn(warning)
 
     output.print(f"Created [bold]{result.ticket.id}[/bold] at {relativeToRoot(result.ticket.path, store.config.repoRoot)}")
+
+    # Only a ticket that now exists is opened, since a failed creation raised before reaching here.
+    if args.edit:
+        editTicket(result.ticket, store, output)
 
     return EXIT_OK
 
@@ -324,6 +330,48 @@ def commandMeta(args: argparse.Namespace, store: Store, output: Output) -> int:
     output.print(f"{verb} [bold]{args.key}[/bold] on [bold]{result.ticket.id}[/bold]")
 
     return EXIT_OK
+
+
+def commandOpen(args: argparse.Namespace, store: Store, output: Output) -> int:
+    """
+    Open a ticket's file in the configured editor.
+
+    Args:
+        args: The parsed arguments.
+        store: The store to read from.
+        output: Where to write.
+
+    Returns:
+        The process exit code.
+    """
+
+    editTicket(store.load(args.id), store, output)
+
+    return EXIT_OK
+
+
+def editTicket(ticket: Ticket, store: Store, output: Output) -> None:
+    """
+    Open a ticket's file in the configured editor, then warn about anything the edit broke.
+
+    No lock is held while the editor is open, since a person may keep it open far longer than any other docket process should wait. Once it closes, the file is checked by the same rules `validate` runs, and only the findings about this file are reported. A hand edit is allowed to break a rule, so this warns rather than fails, and leaves the full report to `validate`.
+
+    Args:
+        ticket: The ticket to open, carrying the path it was loaded from.
+        store: The store to check the edited file against.
+        output: Where to write.
+    """
+
+    openInEditor(ticket.path)
+
+    # Judge the whole set, since a hand edit can break a rule between tickets, such as a duplicate id, as easily as one inside the file.
+    findings: list[Finding] = [finding for finding in validate(store).findings if finding.path == ticket.path]
+
+    for finding in findings:
+        output.warn(f"{finding.message} ({finding.rule})")
+
+    if findings:
+        output.warn(f"The edit left {relativeToRoot(ticket.path, store.config.repoRoot)} breaking the rules above. Run '{PROGRAM_NAME} validate' for the full report.")
 
 
 def commandGraph(args: argparse.Namespace, store: Store, output: Output) -> int:
