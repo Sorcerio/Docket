@@ -15,7 +15,6 @@ graph TD
     FEAT_21["FEAT-21<br/>Add Docs CLI Commands to<br/>the MCP<br/>p1 todo"]
     FEAT_22["FEAT-22<br/>Add a Won't Do Option<br/>for Status<br/>p2 todo"]
     FEAT_23["FEAT-23<br/>Open Command<br/>p1 todo"]
-    FEAT_24["FEAT-24<br/>Terminal Diagram<br/>Rendering<br/>p2 todo"]
     FEAT_25["FEAT-25<br/>Automatic Document<br/>Generation Settings<br/>p2 todo"]
   end
   FEAT_6 --> FEAT_12
@@ -24,7 +23,7 @@ graph TD
   classDef todoP3 fill:#495057,color:#fff,stroke:#adb5bd,stroke-width:2px
   classDef todoP4 fill:#495057,color:#fff,stroke:#6c757d,stroke-width:1px
   class FEAT_21,FEAT_23 todoP1
-  class BUG_7,FEAT_12,FEAT_22,FEAT_24,FEAT_25 todoP2
+  class BUG_7,FEAT_12,FEAT_22,FEAT_25 todoP2
   class FEAT_6 todoP3
   class BUG_6,FEAT_8 todoP4
 ```
