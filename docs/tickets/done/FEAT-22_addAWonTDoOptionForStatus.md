@@ -1,7 +1,7 @@
 ---
 id: FEAT-22
 title: Add a Won't Do Option for Status
-status: todo
+status: done
 priority: 2
 requires: []
 metadata: {}
