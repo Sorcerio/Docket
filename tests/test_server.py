@@ -17,6 +17,7 @@ import pytest
 from mcp.types import CallToolResult
 
 from docket import server
+from docket.core.ticket import CLOSED_STATUSES, STATUSES
 
 # MARK: Fixtures
 
@@ -150,6 +151,19 @@ def testCreateTicketDescriptionDirectsTheAgentToListKeys() -> None:
     assert "AskUserQuestion" in createTicket.description
 
 
+@pytest.mark.parametrize("toolName", ["list_tickets", "set_status", "graph"])
+def testStatusParametersNameEveryStatus(toolName: str) -> None:
+    """
+    The descriptions spell the vocabulary out by hand, so this is what stops a new status arriving without an agent being told it exists.
+    """
+
+    tool = [tool for tool in asyncio.run(server.mcp.list_tools()) if tool.name == toolName][0]
+
+    assert "status" in tool.input_schema["properties"]
+    for status in STATUSES:
+        assert status in tool.description, f"{toolName} does not name '{status}'"
+
+
 def testServerInstructionsCoverTheLoadBearingRules() -> None:
     """
     The instructions are what an agent reads before calling anything, so the rules it could otherwise violate are stated there.
@@ -164,6 +178,10 @@ def testServerInstructionsCoverTheLoadBearingRules() -> None:
 
     # The body is editable by hand, and saying otherwise would forbid the only way to revise prose.
     assert "edit directly and freely" in instructions
+
+    # Closing without completing has its own status, and the reason has one agreed place to live.
+    assert "wont_do" in instructions
+    assert "Closed as Won't Do" in instructions
 
 
 def testCreateTicketReturnsTheNewId(inRepo: Path) -> None:
@@ -310,14 +328,15 @@ def testCheckReadyNamesWhatIsBlocking(inRepo: Path) -> None:
     }
 
 
-def testCheckReadyClearsOnceTheDependencyIsDone(inRepo: Path) -> None:
+@pytest.mark.parametrize("status", sorted(CLOSED_STATUSES))
+def testCheckReadyClearsOnceTheDependencyIsClosed(inRepo: Path, status: str) -> None:
     """
-    Readiness is derived on every read rather than stored, so closing a dependency flips the answer with nothing else written.
+    Readiness is derived on every read rather than stored, so closing a dependency flips the answer with nothing else written, whichever closed status it takes.
     """
 
     callTool("create_ticket", {"key": "CORE", "title": "App Shell"})
     callTool("create_ticket", {"key": "CORE", "title": "Skirmish Setup", "requires": ["CORE-1"]})
-    callTool("set_status", {"id": "CORE-1", "status": "done"})
+    callTool("set_status", {"id": "CORE-1", "status": status})
 
     payload = callTool("check_ready", {"id": "CORE-2"})
 
@@ -479,16 +498,17 @@ def testUpdateTicketCannotChangeStatus(inRepo: Path) -> None:
     assert "status" not in updateTicket.input_schema["properties"]
 
 
-def testSetStatusMovesTheFile(inRepo: Path) -> None:
+@pytest.mark.parametrize("status", sorted(CLOSED_STATUSES))
+def testSetStatusMovesTheFile(inRepo: Path, status: str) -> None:
     """
     The frontmatter and the directory are written together, which is why an agent never needs to move a file itself.
     """
 
     callTool("create_ticket", {"key": "CORE", "title": "Skirmish Setup"})
 
-    payload = callTool("set_status", {"id": "CORE-1", "status": "done"})
+    payload = callTool("set_status", {"id": "CORE-1", "status": status})
 
-    assert payload["status"] == "done"
+    assert payload["status"] == status
     assert not (inRepo / "docs" / "tickets" / "todo" / "CORE-1_skirmishSetup.md").exists()
     assert (inRepo / "docs" / "tickets" / "done" / "CORE-1_skirmishSetup.md").is_file()
 

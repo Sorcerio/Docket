@@ -69,7 +69,7 @@ class TicketNotFoundError(DocketError):
 
 class InvalidStatusError(DocketError):
     """
-    Raised when a status outside `todo`, `wip`, `done` is written through the tool.
+    Raised when a status outside `todo`, `wip`, `done`, `wont_do` is written through the tool.
 
     A status that arrived by hand-editing is reported by `validate` instead, since refusing to load it would hide the problem.
     """

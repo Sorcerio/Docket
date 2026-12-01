@@ -25,13 +25,15 @@ STATUS_STYLES: dict[str, str] = {
     "todo": "fill:#495057,color:#fff",
     "wip": "fill:#9a6700,color:#fff",
     "done": "fill:#2d6a4f,color:#fff",
+    "wont_do": "fill:#5a4e6b,color:#fff",
 }
 
-# The delimiters that shape a node, so status survives in a renderer that ignores `classDef` entirely, the same way priority does by sitting in the label. Work in flight reads as a hexagon and finished work as a rounded rectangle, leaving the plain rectangle for what has not been started.
+# The delimiters that shape a node, so status survives in a renderer that ignores `classDef` entirely, the same way priority does by sitting in the label. Work in flight reads as a hexagon and finished work as a rounded rectangle, leaving the plain rectangle for what has not been started. Work closed without being done takes the stadium, a rounded cousin of finished work that still reads as closed but cannot be mistaken for completed.
 STATUS_SHAPES: dict[str, tuple[str, str]] = {
     "todo": ("[", "]"),
     "wip": ("{{", "}}"),
     "done": ("(", ")"),
+    "wont_do": ("([", "])"),
 }
 
 # The shape a status nobody recognizes takes. It is the plain one, for the same reason such a node takes no class: inventing a shape for it would claim to know what it means.

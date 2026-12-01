@@ -7,9 +7,9 @@ Cover node and edge rendering, subgraph grouping, class assignment, and label es
 # MARK: Imports
 
 from docket.core.graph import ResolvedGraph, resolveGraph, subgraphForKey
-from docket.core.mermaid import escapeLabel, renderGraph, sanitizeId
+from docket.core.mermaid import STATUS_SHAPES, STATUS_STYLES, escapeLabel, renderGraph, sanitizeId
 from docket.core.store import TicketSet
-from docket.core.ticket import Ticket
+from docket.core.ticket import STATUSES, Ticket
 
 # MARK: Functions
 
@@ -102,6 +102,7 @@ def testStatusPicksTheNodeShape() -> None:
         ("CORE-1", "A", "todo", 2, []),
         ("CORE-2", "B", "wip", 2, []),
         ("CORE-3", "C", "done", 2, []),
+        ("CORE-4", "D", "wont_do", 2, []),
     )
 
     output: str = renderGraph(resolveGraph(ticketSet))
@@ -109,6 +110,31 @@ def testStatusPicksTheNodeShape() -> None:
     assert 'CORE_1["CORE-1<br/>A<br/>p2 todo"]' in output
     assert 'CORE_2{{"CORE-2<br/>B<br/>p2 wip"}}' in output
     assert 'CORE_3("CORE-3<br/>C<br/>p2 done")' in output
+    assert 'CORE_4(["CORE-4<br/>D<br/>p2 wont_do"])' in output
+
+
+def testEveryStatusHasAStyleAndAShape() -> None:
+    """
+    A status missing from either table would render exactly like an unrecognized one, so a new status cannot arrive without both.
+    """
+
+    for status in STATUSES:
+        assert status in STATUS_STYLES, f"'{status}' has no fill"
+        assert status in STATUS_SHAPES, f"'{status}' has no shape"
+
+    # Each status reads as itself even with every color stripped, so no two may share a shape.
+    assert len(set(STATUS_SHAPES.values())) == len(STATUS_SHAPES)
+
+
+def testWontDoTakesItsOwnClass() -> None:
+    """
+    The underscore in the status carries through into the class name, which both mermaid and the terminal renderer accept as is.
+    """
+
+    output: str = renderGraph(resolveGraph(buildSet(("CORE-1", "A", "wont_do", 2, []))))
+
+    assert f"classDef wont_doP2 {STATUS_STYLES['wont_do']}," in output
+    assert "class CORE_1 wont_doP2" in output
 
 
 def testPriorityPicksTheBorderWeight() -> None:
