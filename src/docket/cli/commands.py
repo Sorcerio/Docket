@@ -21,11 +21,11 @@ from docket.cli.output import STATUS_STYLES, Output, buildContextTable, buildTic
 from docket.core.config import Config, discoverConfig
 from docket.core.deploy import DeployReport, deploy, upgrade
 from docket.core.handoff import HANDOFF_FILENAME, renderHandoff
-from docket.core.graph import ResolvedGraph, dependencyContext, readyTickets, resolveGraph, scopeGraph, ticketReadiness
-from docket.core.inputs import requireWritableFile, writeFile
+from docket.core.graph import ResolvedGraph, dependencyContext, readyTickets, requireKnownScope, resolveGraph, scopeGraph, ticketReadiness
 from docket.core.mermaid import renderGraph
-from docket.core.roadmap import ROADMAP_FILENAME, Roadmap, buildRoadmap
+from docket.core.roadmap import ROADMAP_FILENAME, Roadmap, buildRoadmap, nodeCeiling
 from docket.core.store import Store, TicketResult, TicketSet
+from docket.core.templating import documentPath, writeDocument
 from docket.core.ticket import STATUSES, Ticket
 from docket.core.validate import SEVERITY_ERROR, Finding, ValidationReport, validate
 
@@ -389,7 +389,7 @@ def commandGraph(args: argparse.Namespace, store: Store, output: Output) -> int:
 
     ticketId, key, status = resolveGraphScope(args.scope, args.id, args.key, args.status)
 
-    requireScopeKey(store, key)
+    requireKnownScope(store.config, ticketId, key, status)
 
     graph: ResolvedGraph = scopeGraph(resolveGraph(store.loadAll()), ticketId, key, status)
 
@@ -487,45 +487,13 @@ def commandValidate(args: argparse.Namespace, store: Store, output: Output) -> i
     return EXIT_INVALID if report.errors else EXIT_OK
 
 
-def requireScopeKey(store: Store, key: Optional[str]) -> None:
-    """
-    Refuse a scope naming a key the repository has not registered.
-
-    Scoping to an unknown key would draw an empty graph, which reads as an answer rather than as the typo it is. `list` refuses one for the same reason. A status needs no equivalent check, since the vocabulary is fixed and both spellings are checked against it before they arrive here, so an empty result there is a true answer.
-
-    Args:
-        store: The store holding the registry.
-        key: The key the scope named, or `None` when it named something else.
-    """
-
-    if key is not None:
-        store.config.requireKnownKey(key)
-
-
-def documentPath(config: Optional[Config], filename: str) -> Path:
-    """
-    Place a shipped document's prescribed destination.
-
-    A document belongs to the repository it describes, so it lands beside the configuration that governs it. Run outside a repository there is no such place, and the working directory is the only honest fallback, which is the same reasoning that lets the brief render without a configuration at all.
-
-    Args:
-        config: The configuration governing the document, or `None` when none was found.
-        filename: What the document is called.
-
-    Returns:
-        The path to write to unless the caller names another.
-    """
-
-    return (config.repoRoot if config is not None else Path.cwd()) / filename
-
-
 def emitDocument(text: Union[str, Text], destination: Optional[str], name: str, output: Output, defaultPath: Optional[Path] = None, toPrint: bool = False, note: str = "") -> int:
     """
     Send rendered text to the file it belongs in, to stdout, or to both.
 
     Every command that renders text leaves through here rather than each growing its own copy of the rule. What differs between them is only whether they have a file to fall back on: a document does and so writes one unasked, while `graph` does not and so stays on stdout.
 
-    A named destination always wins. Without one, the prescribed path is written unless printing was asked for instead, and asking for both does both.
+    Which file is written is decided by `writeDocument`, the same rule the server follows. What is left here is the terminal's half: the confirmation line and the printing.
 
     Plain text goes to stdout bare, for a pipe. A drawing goes out with its styling for a terminal, and a file only ever receives its plain form.
 
@@ -542,19 +510,14 @@ def emitDocument(text: Union[str, Text], destination: Optional[str], name: str, 
         The process exit code.
     """
 
-    chosen: Optional[str] = destination
+    # Write the file, if one belongs to this call, in the plain form a file always holds.
+    outPath: Optional[Path] = writeDocument(plainDocument(text), destination, name, defaultPath, toPrint)
 
-    # Fall back to the prescribed path, which printing replaces rather than adds to, so a bare print stays clean enough to pipe.
-    if chosen is None and defaultPath is not None and not toPrint:
-        chosen = str(defaultPath)
-
-    if chosen is not None:
-        # Check the destination before the filesystem is touched, and translate whatever it still refuses, so no write failure reaches the user as a traceback.
-        outPath: Path = writeFile(requireWritableFile(chosen, name), plainDocument(text), name)
+    if outPath is not None:
         output.print(f"Wrote {outPath}{note}")
 
     # With nothing written this is the whole of the command's output.
-    if toPrint or chosen is None:
+    if toPrint or outPath is None:
         if isinstance(text, Text):
             output.diagram(text)
         else:
@@ -607,10 +570,10 @@ def commandRoadmap(args: argparse.Namespace, store: Store, output: Output) -> in
 
     ticketId, key, status = resolveGraphScope(args.scope, args.id, args.key, args.status)
 
-    requireScopeKey(store, key)
+    requireKnownScope(store.config, ticketId, key, status)
 
     # The flag overrides the configured ceiling for one run, which is what lets a repository render a bigger diagram once without editing its configuration.
-    maxNodes: int = store.config.maxRoadmapNodes if args.maxNodes is None else args.maxNodes
+    maxNodes: int = nodeCeiling(store.config, args.maxNodes)
 
     roadmap: Roadmap = buildRoadmap(store, ticketId=ticketId, key=key, status=status, maxNodes=maxNodes)
 

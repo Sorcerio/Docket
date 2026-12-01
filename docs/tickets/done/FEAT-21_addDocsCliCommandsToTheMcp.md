@@ -1,7 +1,7 @@
 ---
 id: FEAT-21
 title: Add Docs CLI Commands to the MCP
-status: todo
+status: done
 priority: 1
 requires: []
 metadata: {}

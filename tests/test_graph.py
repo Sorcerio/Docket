@@ -10,7 +10,25 @@ from typing import Optional
 
 import pytest
 
-from docket.core.graph import CulledGraph, Edge, Readiness, ResolvedGraph, cullGraph, dependencyContext, findCycles, readyTickets, resolveGraph, scopeGraph, subgraphForId, subgraphForKey, subgraphForStatus, ticketReadiness
+from docket.core.config import Config
+from docket.core.errors import ConflictingArgumentsError, InvalidStatusError, UnknownKeyError
+from docket.core.graph import (
+    CulledGraph,
+    Edge,
+    Readiness,
+    ResolvedGraph,
+    cullGraph,
+    dependencyContext,
+    findCycles,
+    readyTickets,
+    requireKnownScope,
+    resolveGraph,
+    scopeGraph,
+    subgraphForId,
+    subgraphForKey,
+    subgraphForStatus,
+    ticketReadiness,
+)
 from docket.core.store import TicketSet
 from docket.core.ticket import CLOSED_STATUSES, Ticket
 
@@ -459,6 +477,69 @@ def testScopeGraphAppliesWhicheverScopeWasNamed(ticketId: Optional[str], key: Op
     graph: ResolvedGraph = resolveGraph(buildStatusSet(("CORE-1", "todo", []), ("GEN-1", "todo", ["CORE-1"]), ("HEAD-1", "done", [])))
 
     assert sorted(scopeGraph(graph, ticketId, key, status).nodes) == expected
+
+
+@pytest.mark.parametrize(
+    ("ticketId", "key", "status"),
+    [
+        (None, None, None),
+        ("CORE-1", None, None),
+        (None, "GEN", None),
+        (None, None, "todo"),
+    ],
+)
+def testAKnownScopePasses(config: Config, ticketId: Optional[str], key: Optional[str], status: Optional[str]) -> None:
+    """
+    Any one readable scope, or none at all, is accepted.
+
+    config: The configuration fixture.
+    ticketId: The id scope under test, or `None`.
+    key: The key scope under test, or `None`.
+    status: The status scope under test, or `None`.
+    """
+
+    requireKnownScope(config, ticketId, key, status)
+
+
+def testAnUnregisteredScopeKeyIsRefused(config: Config) -> None:
+    """
+    A key nobody registered would draw an empty graph that reads as an answer.
+    """
+
+    with pytest.raises(UnknownKeyError):
+        requireKnownScope(config, key="NOPE")
+
+
+def testAnUnknownScopeStatusIsRefused(config: Config) -> None:
+    """
+    A status outside the vocabulary would draw an empty graph that reads as an answer.
+    """
+
+    with pytest.raises(InvalidStatusError):
+        requireKnownScope(config, status="blocked")
+
+
+@pytest.mark.parametrize(
+    ("ticketId", "key", "status"),
+    [
+        ("CORE-1", "GEN", None),
+        ("CORE-1", None, "todo"),
+        (None, "GEN", "todo"),
+        ("CORE-1", "GEN", "todo"),
+    ],
+)
+def testSeveralScopesAreRefused(config: Config, ticketId: Optional[str], key: Optional[str], status: Optional[str]) -> None:
+    """
+    The scopes are exclusive, and applying only the first would ignore the rest without saying so.
+
+    config: The configuration fixture.
+    ticketId: The id scope under test, or `None`.
+    key: The key scope under test, or `None`.
+    status: The status scope under test, or `None`.
+    """
+
+    with pytest.raises(ConflictingArgumentsError):
+        requireKnownScope(config, ticketId, key, status)
 
 
 def testCullingIsSkippedWithoutACeiling() -> None:
