@@ -24,6 +24,7 @@ graph.mmd
 docs/pdoc/
 scripts/*.ps1
 scripts/*.cmd
+notes.md
 
 # Docket's cross-process lock. Machine state, never committed.
 .docket.lock*
