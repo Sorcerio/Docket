@@ -1,7 +1,7 @@
 ---
 id: FEAT-26
 title: List Keys Command
-status: todo
+status: wont_do
 priority: 2
 requires: []
 metadata: {}
